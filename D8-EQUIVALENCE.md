@@ -146,3 +146,31 @@ Produced while working on a cut of the cubic eighth-moment claim on
 `#7063` (the chord finite-difference toolkit), `#7418` (our own progress thread), `#5542`
 (the moment convention), `#7400` (the CMR community release). Corrections and alternative
 readings of the `𝒬(V)`-vs-`L_F³/r` identification would be very welcome.
+
+---
+
+## 6. Addendum (2026-12-03): the rectangle chain, formalised
+
+The `#5737` §2 chain `E₄ ≪ L²N⁴𝒬(V)^{1/3} + LN^{17/3}` had no public derivation until
+`Flatseafly` posted an independent reconstruction on 2026-12-03 (see the `#5737` thread). Its
+integer-power skeleton is now machine-checked in this module:
+
+```
+wgt / sSum / bSum / rSum                      -- W_t, S_t, B_t, R_t
+sSum_sq_le, bsum_sq_le, bsum_sq_eq_rSum       -- the two Cauchy–Schwarz steps
+sSum_pow_four_le :  S_t⁴ ≤ N⁴ R_t             -- inequality (1)
+rectSum_le_chordMax_pow : rectSum ≤ L⁴ 𝒬(V)
+fibre5N_card_le : #fibre ≤ L²                  -- the projection argument
+proj5N_mem_rectSet                            -- the image lies in the rectangle set
+rSum5N_le_rectCount : Σ R_t^{nd} ≤ L⁶ 𝒬(V)     -- inequality (2)
+rSum5All_le_split : Σ R_t ≤ R^nd + R^x + R^y   -- the degenerate split
+sSum_cube_le, sum_sSum_le, sum_sSum_pow_four_le, sSum_cube_le_rSum
+                                               -- (Σ S²)³ ≤ (Σ S)² N⁴ Σ R
+```
+
+What remains for the boxed integer statement `(Σ S²)³ ≤ L⁶N¹²𝒬 + 2L³N¹⁷` is reindexing
+bookkeeping (the degenerate bound `2L³N⁵` and the `t`-sum ↔ five-tuple identification), not new
+mathematics.
+
+Note that this chain still does **not** prove the cut: the additive term satisfies
+`L·N^{17/3} ≥ N^{17/3} > N⁵`, so it cannot deliver `E₄ ≪ M^εN⁵`. That is the `D8` barrier of §3.2.

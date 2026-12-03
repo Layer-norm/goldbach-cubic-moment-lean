@@ -85,3 +85,43 @@ Full elaboration takes roughly 30 s on a warm cache.
 
 Apache 2.0 (see `LICENSE`).
 
+## Update 2026-12-03 — the rectangle chain of `#5737` §2 is now formalised
+
+A reconstruction of the two-Cauchy–Schwarz-plus-Hölder derivation of
+
+```
+E₄ ≪ L² N⁴ 𝒬(V)^{1/3} + L N^{17/3}
+```
+
+was communicated in `#5737` on 2026-12-03 (author: `Flatseafly`, "independent reconstruction, not
+the historical manuscript"). Its integer-power skeleton is now machine-checked:
+
+| Declaration | Statement |
+|---|---|
+| `wgt` / `sSum` / `bSum` / `rSum` | the endpoint weight `W_t(x,y) = r_*(t−x³+y³)1_{x≠y}`, the row sums `S_t`, the pair correlations `B_t` and the weighted rectangle sum `R_t` |
+| `sSum_sq_le` | first Cauchy–Schwarz: `S_t² ≤ N Σ_{y,y'} B_t` |
+| `bsum_sq_le` | second Cauchy–Schwarz: `(Σ B_t)² ≤ N² Σ B_t²` |
+| `bsum_sq_eq_rSum` | `Σ_{y,y'} B_t² = R_t` |
+| **`sSum_pow_four_le`** | **`S_t⁴ ≤ N⁴ R_t`** (the reconstruction's inequality (1)) |
+| `rectSum_le_chordMax_pow` | `rectSum ≤ L⁴ 𝒬(V)` |
+| `rStar_le_tau`, `sum_rStar_eq` | `r_*(v) ≤ 4τ(\|v\|)`, and `Σ_v r_*(v) = N(N−1)` |
+| `sum_wgt_le` | `Σ_t W_t(x,y) ≤ N(N−1)` |
+| `cube_injective` | `z ↦ z³` is injective on `ℤ` |
+| `fibre5N_card_le` | **each `(z,h,k)` has at most `L²` supported five-tuples** |
+| `proj5N_mem_rectSet` | every supported five-tuple projects into the rectangle set |
+| **`rSum5N_le_rectCount`** | **`Σ_t R_t^{nd} ≤ L⁶ 𝒬(V)`** (the reconstruction's inequality (2)) |
+| `rSum5All_le_split` | `Σ_t R_t ≤ Σ R_t^{nd} + Σ R_t^{x=x'} + Σ R_t^{y=y'}` |
+| `sSum_cube_le` | `(Σ S²)³ ≤ (Σ S)² (Σ S⁴)` (two ordinary Cauchy–Schwarz steps, no Hölder API) |
+| `sum_sSum_le` | `Σ_t S_t ≤ N⁴` |
+| `sum_sSum_pow_four_le` | `Σ_t S_t⁴ ≤ N⁴ Σ_t R_t` |
+| **`sSum_cube_le_rSum`** | **`(Σ S²)³ ≤ (Σ S)² · N⁴ · Σ_t R_t`** |
+
+Still missing to close the integer statement `(Σ S²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷`:
+
+1. the degenerate bound `Σ R_t^{x=x'} + Σ R_t^{y=y'} ≤ 2 L³ N⁵` (`W²(W')² ≤ L³W` plus
+   `Σ_t W_t(x,y) ≤ N(N−1)`);
+2. the reindexing identifying the `t`-indexed sum `Σ_t R_t` with the five-tuple sum `rSum5All`;
+3. the final arithmetic assembly.
+
+All three are reindexing bookkeeping, not new mathematics. Corrections welcome — especially on the
+`𝒬(V)`-versus-`L_F³/r` reading of the effective rectangle count.

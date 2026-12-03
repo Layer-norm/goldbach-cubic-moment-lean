@@ -3774,6 +3774,833 @@ theorem E2_eq_sum_r2 (A : Finset ℤ) :
       from Finset.card_product _ _]
   ring
 
+/-! ### The endpoint-convolution rectangle chain (#5737 §2, reconstruction of 2026-12-03)
+
+Following the reconstruction communicated in `#5737` (comment of 2026-12-03), the two
+Cauchy–Schwarz steps act on the endpoint convolution matrix
+`W_t(x,y) = r_*(t − x³ + y³) 1_{x≠y}`. Here we set up `W_t`, the row sums `S_t`, the pair
+correlations `B_t` and the weighted rectangle sum `R_t`, and prove the rectangle interface
+`S_t⁴ ≤ N⁴ R_t`. -/
+
+/-- The endpoint weight `W_t(x,y) = r_*(t − x³ + y³)` for `x ≠ y`, and `0` on the diagonal. -/
+def wgt (A : Finset ℤ) (t x y : ℤ) : ℕ :=
+  if x ≠ y then rStar A (t - x ^ 3 + y ^ 3) else 0
+
+/-- `S_t = Σ_{x,y ∈ A} W_t(x,y)`; this is the two-fold convolution `(r_* * r_*)(t)`. -/
+def sSum (A : Finset ℤ) (t : ℤ) : ℕ := ∑ x ∈ A, ∑ y ∈ A, wgt A t x y
+
+/-- `B_t(y,y') = Σ_{x ∈ A} W_t(x,y) W_t(x,y')`. -/
+def bSum (A : Finset ℤ) (t y y' : ℤ) : ℕ := ∑ x ∈ A, wgt A t x y * wgt A t x y'
+
+/-- The weighted rectangle sum
+`R_t = Σ_{x,x',y,y' ∈ A} W_t(x,y) W_t(x',y) W_t(x,y') W_t(x',y')` (written with the `y, y'`
+sums outermost so that it matches the expansion of `Σ_{y,y'} B_t(y,y')²`). -/
+def rSum (A : Finset ℤ) (t : ℤ) : ℕ :=
+  ∑ y ∈ A, ∑ y' ∈ A, ∑ x ∈ A, ∑ x' ∈ A,
+    wgt A t x y * wgt A t x' y * wgt A t x y' * wgt A t x' y'
+
+/-- **First Cauchy–Schwarz** (acting on the row index `x`): `S_t² ≤ N · Σ_{y,y'} B_t(y,y')`. -/
+theorem sSum_sq_le (A : Finset ℤ) (t : ℤ) :
+    (sSum A t) ^ 2 ≤ A.card * (∑ y ∈ A, ∑ y' ∈ A, bSum A t y y') := by
+  unfold sSum bSum
+  have hsq : ∀ x ∈ A, (∑ y ∈ A, wgt A t x y) ^ 2
+      = ∑ y ∈ A, ∑ y' ∈ A, (wgt A t x y * wgt A t x y') := by
+    intro x _
+    rw [sq, Finset.sum_mul_sum]
+  calc (∑ x ∈ A, ∑ y ∈ A, wgt A t x y) ^ 2
+      ≤ A.card * ∑ x ∈ A, (∑ y ∈ A, wgt A t x y) ^ 2 := sq_sum_le_card_mul_sum_sq
+    _ = A.card * (∑ x ∈ A, ∑ y ∈ A, ∑ y' ∈ A, (wgt A t x y * wgt A t x y')) := by
+        congr 1
+        exact Finset.sum_congr rfl hsq
+    _ = A.card * (∑ y ∈ A, ∑ y' ∈ A, ∑ x ∈ A, (wgt A t x y * wgt A t x y')) := by
+        congr 1
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl (fun y _ => Finset.sum_comm)
+
+/-- **Second Cauchy–Schwarz** (acting on the pair index `(y,y')`):
+`(Σ_{y,y'} B_t)² ≤ N² Σ_{y,y'} B_t²`. -/
+theorem bsum_sq_le (A : Finset ℤ) (t : ℤ) :
+    (∑ y ∈ A, ∑ y' ∈ A, bSum A t y y') ^ 2
+      ≤ A.card ^ 2 * (∑ y ∈ A, ∑ y' ∈ A, (bSum A t y y') ^ 2) := by
+  calc (∑ y ∈ A, ∑ y' ∈ A, bSum A t y y') ^ 2
+      ≤ A.card * ∑ y ∈ A, (∑ y' ∈ A, bSum A t y y') ^ 2 :=
+        sq_sum_le_card_mul_sum_sq
+    _ ≤ A.card * ∑ y ∈ A, A.card * ∑ y' ∈ A, (bSum A t y y') ^ 2 := by
+        refine Nat.mul_le_mul_left _ (Finset.sum_le_sum (fun y _ => ?_))
+        exact sq_sum_le_card_mul_sum_sq
+    _ = A.card * (A.card * ∑ y ∈ A, ∑ y' ∈ A, (bSum A t y y') ^ 2) := by
+        rw [← Finset.mul_sum]
+    _ = A.card ^ 2 * (∑ y ∈ A, ∑ y' ∈ A, (bSum A t y y') ^ 2) := by ring
+
+/-- Expanding the correlation squares reproduces the weighted rectangle sum: `Σ B² = R_t`. -/
+theorem bsum_sq_eq_rSum (A : Finset ℤ) (t : ℤ) :
+    (∑ y ∈ A, ∑ y' ∈ A, (bSum A t y y') ^ 2) = rSum A t := by
+  refine Finset.sum_congr rfl (fun y _ => Finset.sum_congr rfl (fun y' _ => ?_))
+  have hsq2 : (bSum A t y y') ^ 2
+      = ∑ x ∈ A, ∑ x' ∈ A,
+          ((wgt A t x y * wgt A t x y') * (wgt A t x' y * wgt A t x' y')) := by
+    unfold bSum
+    rw [sq, Finset.sum_mul_sum]
+  rw [hsq2]
+  refine Finset.sum_congr rfl (fun x _ => Finset.sum_congr rfl (fun x' _ => ?_))
+  ring
+
+/-- **Rectangle interface** (the two Cauchy–Schwarz steps combined): `S_t⁴ ≤ N⁴ R_t`. -/
+theorem sSum_pow_four_le (A : Finset ℤ) (t : ℤ) :
+    (sSum A t) ^ 4 ≤ A.card ^ 4 * rSum A t := by
+  have h1 := sSum_sq_le A t
+  have h2 := bsum_sq_le A t
+  have h3 := bsum_sq_eq_rSum A t
+  calc (sSum A t) ^ 4 = ((sSum A t) ^ 2) ^ 2 := by ring
+    _ ≤ (A.card * (∑ y ∈ A, ∑ y' ∈ A, bSum A t y y')) ^ 2 :=
+        pow_le_pow_left₀ (Nat.zero_le _) h1 2
+    _ = A.card ^ 2 * (∑ y ∈ A, ∑ y' ∈ A, bSum A t y y') ^ 2 := by ring
+    _ ≤ A.card ^ 2 * (A.card ^ 2 * (∑ y ∈ A, ∑ y' ∈ A, (bSum A t y y') ^ 2)) :=
+        Nat.mul_le_mul_left _ h2
+    _ = A.card ^ 4 * rSum A t := by rw [h3]; ring
+
+/-- **Block 3 of the reconstruction.** `(Σ_t S_t²)³ ≤ (Σ_t S_t)² (Σ_t S_t⁴)`, obtained from two
+ordinary Cauchy–Schwarz steps (no Hölder API needed), exactly as suggested in §6 of the
+2026-12-03 reconstruction:
+
+* `(Σ S²)² ≤ (Σ S)(Σ S³)` — `sum_sq_sq_le` applied to `S`;
+* `(Σ S³)² ≤ (Σ S²)(Σ S⁴)` — `Finset.sum_mul_sq_le_sq_mul_sq` applied to `(S, S²)`;
+
+multiply and cancel one factor of `Σ S²`. -/
+theorem sSum_cube_le (A : Finset ℤ) (T : Finset ℤ) :
+    (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3
+      ≤ (∑ t ∈ T, (sSum A t : ℝ)) ^ 2 * (∑ t ∈ T, (sSum A t : ℝ) ^ 4) := by
+  set x : ℝ := ∑ t ∈ T, (sSum A t : ℝ) ^ 2 with hx
+  set y : ℝ := ∑ t ∈ T, (sSum A t : ℝ) ^ 3 with hy
+  set z : ℝ := ∑ t ∈ T, (sSum A t : ℝ) with hz
+  set w : ℝ := ∑ t ∈ T, (sSum A t : ℝ) ^ 4 with hw
+  have hx0 : 0 ≤ x := by rw [hx]; positivity
+  have hw0 : 0 ≤ w := by rw [hw]; positivity
+  have h1 : x ^ 2 ≤ z * y := by
+    rw [hx, hy, hz]
+    exact sum_sq_sq_le T (fun t => sSum A t)
+  have h2 : y ^ 2 ≤ x * w := by
+    rw [hx, hy, hw]
+    have hcs := Finset.sum_mul_sq_le_sq_mul_sq (s := T)
+      (f := fun t => (sSum A t : ℝ)) (g := fun t => (sSum A t : ℝ) ^ 2)
+    calc (∑ t ∈ T, (sSum A t : ℝ) ^ 3) ^ 2
+        = (∑ t ∈ T, (sSum A t : ℝ) * (sSum A t : ℝ) ^ 2) ^ 2 := by
+          congr 1
+          exact Finset.sum_congr rfl (fun t _ => by ring)
+      _ ≤ (∑ t ∈ T, (sSum A t : ℝ) ^ 2) * (∑ t ∈ T, ((sSum A t : ℝ) ^ 2) ^ 2) := hcs
+      _ = (∑ t ∈ T, (sSum A t : ℝ) ^ 2) * (∑ t ∈ T, (sSum A t : ℝ) ^ 4) := by
+          congr 1
+          exact Finset.sum_congr rfl (fun t _ => by ring)
+  have h3 : x ^ 4 ≤ z ^ 2 * (x * w) := by
+    calc x ^ 4 = (x ^ 2) ^ 2 := by ring
+      _ ≤ (z * y) ^ 2 := pow_le_pow_left₀ (by positivity : (0:ℝ) ≤ x ^ 2) h1 2
+      _ = z ^ 2 * y ^ 2 := by ring
+      _ ≤ z ^ 2 * (x * w) := mul_le_mul_of_nonneg_left h2 (by positivity)
+  by_cases hxzero : x = 0
+  · have hzero : x ^ 3 = 0 := by rw [hxzero]; ring
+    calc (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3 = x ^ 3 := by rw [hx]
+      _ = 0 := hzero
+      _ ≤ z ^ 2 * w := by positivity
+      _ = (∑ t ∈ T, (sSum A t : ℝ)) ^ 2 * (∑ t ∈ T, (sSum A t : ℝ) ^ 4) := by rw [hz, hw]
+  · have hxpos : 0 < x := lt_of_le_of_ne hx0 (Ne.symm hxzero)
+    have key : x * x ^ 3 ≤ x * (z ^ 2 * w) := by
+      calc x * x ^ 3 = x ^ 4 := by ring
+        _ ≤ z ^ 2 * (x * w) := h3
+        _ = x * (z ^ 2 * w) := by ring
+    have hcancel : x ^ 3 ≤ z ^ 2 * w := le_of_mul_le_mul_left key hxpos
+    calc (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3 = x ^ 3 := by rw [hx]
+      _ ≤ z ^ 2 * w := hcancel
+      _ = (∑ t ∈ T, (sSum A t : ℝ)) ^ 2 * (∑ t ∈ T, (sSum A t : ℝ) ^ 4) := by rw [hz, hw]
+
+/-! #### Block 2 groundwork: the total chord mass and the `t`-sum bound -/
+
+/-- Constructing a member of `V` from a witness pair. -/
+theorem mem_cubeDiffs_of (A : Finset ℤ) {v : ℤ}
+    (h : ∃ a ∈ A, ∃ b ∈ A, a ≠ b ∧ a ^ 3 - b ^ 3 = v) : v ∈ cubeDiffs A := by
+  obtain ⟨a, ha, b, hb, hne, hval⟩ := h
+  unfold cubeDiffs
+  exact Finset.mem_image.mpr ⟨(a, b), Finset.mem_filter.mpr
+    ⟨Finset.mem_product.mpr ⟨ha, hb⟩, hne⟩, hval⟩
+
+/-- `r_*` vanishes off `V`. -/
+theorem rStar_eq_zero_of_notMem (A : Finset ℤ) {d : ℤ} (hd : d ∉ cubeDiffs A) :
+    rStar A d = 0 := by
+  refine Finset.card_eq_zero.mpr (Finset.eq_empty_iff_forall_notMem.mpr ?_)
+  intro p hp
+  obtain ⟨hpmem, hpne, hpv⟩ := Finset.mem_filter.mp hp
+  obtain ⟨hpa, hpb⟩ := Finset.mem_product.mp hpmem
+  exact hd (mem_cubeDiffs_of A ⟨p.1, hpa, p.2, hpb, hpne, hpv⟩)
+
+/-- The off-diagonal box is the off-diagonal finset. -/
+theorem box_filter_ne_eq_offDiag (A : Finset ℤ) :
+    (A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2) = A.offDiag := by
+  ext p
+  simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_offDiag]
+  tauto
+
+/-- The chord multiplicities sum to `N(N-1)`. -/
+theorem sum_rStar_eq (A : Finset ℤ) :
+    ∑ d ∈ cubeDiffs A, rStar A d = A.card * (A.card - 1) := by
+  have hmem : ∀ p ∈ (A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2),
+      (fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3) p ∈ cubeDiffs A := by
+    intro p hp
+    obtain ⟨hp1, hp2⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hpa, hpb⟩ := Finset.mem_product.mp hp1
+    exact mem_cubeDiffs_of A ⟨p.1, hpa, p.2, hpb, hp2, rfl⟩
+  have h := Finset.card_eq_sum_card_fiberwise
+    (s := (A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2))
+    (f := fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3)
+    (t := cubeDiffs A) hmem
+  have hfib : ∀ d ∈ cubeDiffs A, rStar A d
+      = (((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2)).filter
+          (fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3 = d)).card := by
+    intro d _
+    unfold rStar
+    rw [Finset.filter_filter]
+  rw [Finset.sum_congr rfl hfib, ← h, box_filter_ne_eq_offDiag, Finset.offDiag_card,
+    Nat.mul_sub_left_distrib, Nat.mul_one]
+
+/-- The `t`-sum of a single matrix entry is bounded by the total chord mass. -/
+theorem sum_wgt_le (A : Finset ℤ) (T : Finset ℤ) (x y : ℤ) :
+    ∑ t ∈ T, wgt A t x y ≤ A.card * (A.card - 1) := by
+  by_cases hxy : x = y
+  · have hzero : ∀ t ∈ T, wgt A t x y = 0 := by
+      intro t _
+      unfold wgt
+      rw [if_neg (fun h => h hxy)]
+    rw [Finset.sum_eq_zero hzero]
+    exact Nat.zero_le _
+  · have hshift : ∀ t : ℤ, wgt A t x y = rStar A (t - x ^ 3 + y ^ 3) := by
+      intro t
+      unfold wgt
+      rw [if_pos hxy]
+    have hinj : ∀ a b : ℤ, a - x ^ 3 + y ^ 3 = b - x ^ 3 + y ^ 3 → a = b := by
+      intro a b hab
+      linarith
+    have hreindex : ∑ t ∈ T, rStar A (t - x ^ 3 + y ^ 3)
+        = ∑ d ∈ T.image (fun t : ℤ => t - x ^ 3 + y ^ 3), rStar A d := by
+      refine Finset.sum_bij (fun t _ => t - x ^ 3 + y ^ 3) ?_ ?_ ?_ ?_
+      · intro t ht
+        exact Finset.mem_image.mpr ⟨t, ht, rfl⟩
+      · intro a _ b _ hab
+        linarith
+      · intro d hd
+        obtain ⟨t, ht, hfl⟩ := Finset.mem_image.mp hd
+        exact ⟨t, ht, hfl⟩
+      · intro t _
+        rfl
+    have hsub : (T.image (fun t : ℤ => t - x ^ 3 + y ^ 3)).filter (fun d => d ∈ cubeDiffs A)
+        ⊆ cubeDiffs A := fun d hd => (Finset.mem_filter.mp hd).2
+    calc ∑ t ∈ T, wgt A t x y
+        = ∑ t ∈ T, rStar A (t - x ^ 3 + y ^ 3) := Finset.sum_congr rfl (fun t _ => hshift t)
+      _ = ∑ d ∈ T.image (fun t : ℤ => t - x ^ 3 + y ^ 3), rStar A d := hreindex
+      _ = ∑ d ∈ (T.image (fun t : ℤ => t - x ^ 3 + y ^ 3)).filter
+            (fun d => d ∈ cubeDiffs A), rStar A d := by
+          rw [Finset.sum_filter]
+          refine Finset.sum_congr rfl (fun d _ => ?_)
+          by_cases hd : d ∈ cubeDiffs A
+          · rw [if_pos hd]
+          · rw [if_neg hd, rStar_eq_zero_of_notMem A hd]
+      _ ≤ ∑ d ∈ cubeDiffs A, rStar A d :=
+          Finset.sum_le_sum_of_subset_of_nonneg hsub (fun d _ _ => Nat.zero_le _)
+      _ = A.card * (A.card - 1) := sum_rStar_eq A
+
+/-! #### Non-degenerate part: the maximal chord multiplicity `L` -/
+
+/-- The maximal chord multiplicity `L = max(1, ‖r_*‖_∞)` on `V`. -/
+def chordMax (A : Finset ℤ) : ℕ := (cubeDiffs A).sup (rStar A)
+
+/-- Every chord multiplicity is bounded by `chordMax`. -/
+theorem rStar_le_chordMax {A : Finset ℤ} {v : ℤ} (hv : v ∈ cubeDiffs A) :
+    rStar A v ≤ chordMax A :=
+  Finset.le_sup (f := rStar A) hv
+
+/-- The rectangle count written as an indicator sum over the box `V³`. -/
+theorem rectCount_eq_indicator (A : Finset ℤ) :
+    rectCount (cubeDiffs A)
+      = ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+          (if (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+            ∧ (z - h + k) ∈ cubeDiffs A then (1 : ℕ) else 0) := by
+  have hcard : rectCount (cubeDiffs A)
+      = ∑ q ∈ (cubeDiffs A ×ˢ cubeDiffs A) ×ˢ cubeDiffs A,
+          (if (q.1.1 - q.1.2) ∈ cubeDiffs A ∧ (q.1.1 + q.2) ∈ cubeDiffs A
+            ∧ (q.1.1 - q.1.2 + q.2) ∈ cubeDiffs A then (1 : ℕ) else 0) := by
+    unfold rectCount rectSet
+    rw [Finset.card_eq_sum_ones, Finset.sum_filter]
+  have hsplit : ∑ q ∈ (cubeDiffs A ×ˢ cubeDiffs A) ×ˢ cubeDiffs A,
+        (if (q.1.1 - q.1.2) ∈ cubeDiffs A ∧ (q.1.1 + q.2) ∈ cubeDiffs A
+          ∧ (q.1.1 - q.1.2 + q.2) ∈ cubeDiffs A then (1 : ℕ) else 0)
+      = ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+          (if (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+            ∧ (z - h + k) ∈ cubeDiffs A then (1 : ℕ) else 0) := by
+    rw [Finset.sum_product, Finset.sum_product]
+  rw [hcard, hsplit]
+
+/-- **`rectSum ≤ L⁴ · rectCount`.** Each summand is at most `L⁴`, and it can be nonzero only on
+the admissible triples counted by `rectCount`. -/
+theorem rectSum_le_chordMax_pow (A : Finset ℤ) :
+    rectSum A ≤ (chordMax A) ^ 4 * rectCount (cubeDiffs A) := by
+  have hterm : ∀ z ∈ cubeDiffs A, ∀ h ∈ cubeDiffs A, ∀ k ∈ cubeDiffs A,
+      rStar A z * rStar A (z - h) * rStar A (z + k) * rStar A (z - h + k)
+        ≤ (chordMax A) ^ 4
+          * (if (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+              ∧ (z - h + k) ∈ cubeDiffs A then (1 : ℕ) else 0) := by
+    intro z hz h hh k hk
+    by_cases hP : (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A ∧ (z - h + k) ∈ cubeDiffs A
+    · have h1 : rStar A z ≤ chordMax A := rStar_le_chordMax hz
+      have h2 : rStar A (z - h) ≤ chordMax A := rStar_le_chordMax hP.1
+      have h3 : rStar A (z + k) ≤ chordMax A := rStar_le_chordMax hP.2.1
+      have h4 : rStar A (z - h + k) ≤ chordMax A := rStar_le_chordMax hP.2.2
+      rw [if_pos hP, Nat.mul_one]
+      calc rStar A z * rStar A (z - h) * rStar A (z + k) * rStar A (z - h + k)
+          ≤ chordMax A * chordMax A * chordMax A * chordMax A := by gcongr
+        _ = (chordMax A) ^ 4 := by ring
+    · rw [if_neg hP, Nat.mul_zero]
+      have hz1 : rStar A (z - h) = 0 ∨ rStar A (z + k) = 0 ∨ rStar A (z - h + k) = 0 := by
+        by_contra hcon
+        push_neg at hcon
+        refine hP ⟨?_, ?_, ?_⟩
+        · by_contra h; exact hcon.1 (rStar_eq_zero_of_notMem A h)
+        · by_contra h; exact hcon.2.1 (rStar_eq_zero_of_notMem A h)
+        · by_contra h; exact hcon.2.2 (rStar_eq_zero_of_notMem A h)
+      rcases hz1 with h1 | h1 | h1
+      · rw [h1]; simp
+      · rw [h1]; simp
+      · rw [h1]; simp
+  calc rectSum A
+      = ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+          (rStar A z * rStar A (z - h) * rStar A (z + k) * rStar A (z - h + k)) := rfl
+    _ ≤ ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+          ((chordMax A) ^ 4
+            * (if (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+                ∧ (z - h + k) ∈ cubeDiffs A then (1 : ℕ) else 0)) :=
+        Finset.sum_le_sum (fun z hz => Finset.sum_le_sum (fun h hh =>
+          Finset.sum_le_sum (fun k hk => hterm z hz h hh k hk)))
+    _ = (chordMax A) ^ 4 * (∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+          (if (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+            ∧ (z - h + k) ∈ cubeDiffs A then (1 : ℕ) else 0)) := by
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl (fun z _ => ?_)
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl (fun h _ => ?_)
+        rw [Finset.mul_sum]
+    _ = (chordMax A) ^ 4 * rectCount (cubeDiffs A) := by
+        rw [rectCount_eq_indicator]
+
+/-! #### Non-degenerate part: the algebraic reduction to `(z, h, k)` -/
+
+/-- The four endpoint weights at a rectangle are exactly the four chord multiplicities
+`r_*(z), r_*(z-h), r_*(z+k), r_*(z-h+k)` with `z = t - x³ + y³`, `h = x'³ - x³`,
+`k = y'³ - y³`. -/
+theorem wgt_rect_identity (A : Finset ℤ) (t x x' y y' : ℤ)
+    (h1 : x ≠ y) (h2 : x' ≠ y) (h3 : x ≠ y') (h4 : x' ≠ y') :
+    wgt A t x y * wgt A t x' y * wgt A t x y' * wgt A t x' y'
+      = rStar A (t - x ^ 3 + y ^ 3) * rStar A (t - x' ^ 3 + y ^ 3)
+        * rStar A (t - x ^ 3 + y' ^ 3) * rStar A (t - x' ^ 3 + y' ^ 3) := by
+  unfold wgt
+  rw [if_pos h1, if_pos h2, if_pos h3, if_pos h4]
+
+/-- The shifted first coordinate is `z − h`. -/
+theorem rect_shift_h (t x x' y : ℤ) :
+    t - x' ^ 3 + y ^ 3 = (t - x ^ 3 + y ^ 3) - (x' ^ 3 - x ^ 3) := by ring
+
+/-- The shifted second coordinate is `z + k`. -/
+theorem rect_shift_k (t x y y' : ℤ) :
+    t - x ^ 3 + y' ^ 3 = (t - x ^ 3 + y ^ 3) + (y' ^ 3 - y ^ 3) := by ring
+
+/-- The doubly shifted corner is `z − h + k`. -/
+theorem rect_shift_hk (t x x' y y' : ℤ) :
+    t - x' ^ 3 + y' ^ 3
+      = (t - x ^ 3 + y ^ 3) - (x' ^ 3 - x ^ 3) + (y' ^ 3 - y ^ 3) := by ring
+
+/-- Every endpoint weight is bounded by `L = chordMax`. -/
+theorem wgt_le_chordMax (A : Finset ℤ) (t x y : ℤ) : wgt A t x y ≤ chordMax A := by
+  unfold wgt
+  by_cases hxy : x ≠ y
+  · rw [if_pos hxy]
+    by_cases hmem : (t - x ^ 3 + y ^ 3) ∈ cubeDiffs A
+    · exact rStar_le_chordMax hmem
+    · rw [rStar_eq_zero_of_notMem A hmem]
+      exact Nat.zero_le _
+  · rw [if_neg hxy]
+    exact Nat.zero_le _
+
+/-- The product of the four corner weights is bounded by `L⁴`. -/
+theorem prod_wgt_le_chordMax (A : Finset ℤ) (t x x' y y' : ℤ) :
+    wgt A t x y * wgt A t x' y * wgt A t x y' * wgt A t x' y' ≤ (chordMax A) ^ 4 := by
+  have h1 : wgt A t x y ≤ chordMax A := wgt_le_chordMax A t x y
+  have h2 : wgt A t x' y ≤ chordMax A := wgt_le_chordMax A t x' y
+  have h3 : wgt A t x y' ≤ chordMax A := wgt_le_chordMax A t x y'
+  have h4 : wgt A t x' y' ≤ chordMax A := wgt_le_chordMax A t x' y'
+  calc wgt A t x y * wgt A t x' y * wgt A t x y' * wgt A t x' y'
+      ≤ chordMax A * chordMax A * chordMax A * chordMax A := by gcongr
+    _ = (chordMax A) ^ 4 := by ring
+
+/-- The number of ordered pairs with a prescribed *second-minus-first* cube difference equals
+`r_*` of that difference (the swap is a bijection). -/
+theorem card_swap_diff (A : Finset ℤ) {d : ℤ} (hd : d ≠ 0) :
+    ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.2 ^ 3 - p.1 ^ 3 = d)).card = rStar A d := by
+  have hswap : ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.2 ^ 3 - p.1 ^ 3 = d)).card
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3 = d)).card := by
+    refine Finset.card_bij (fun p _ => (p.2, p.1)) ?_ ?_ ?_
+    · intro p hp
+      obtain ⟨hpmem, hpv⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hpa, hpb⟩ := Finset.mem_product.mp hpmem
+      exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hpb, hpa⟩, by simpa using hpv⟩
+    · intro a _ b _ hab
+      simp only [Prod.mk.injEq] at hab
+      exact Prod.ext hab.2 hab.1
+    · intro q hq
+      obtain ⟨hqmem, hqv⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hqa, hqb⟩ := Finset.mem_product.mp hqmem
+      exact ⟨(q.2, q.1),
+        Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hqb, hqa⟩, by simpa using hqv⟩, by simp⟩
+  rw [hswap]
+  unfold rStar
+  refine congrArg Finset.card (Finset.filter_congr (fun p _ => ?_))
+  constructor
+  · intro h
+    refine ⟨?_, h⟩
+    intro hEq
+    rw [hEq] at h
+    exact hd (by simpa using h.symm)
+  · intro h
+    exact h.2
+
+/-! #### The five-fold rectangle sum and its projection to `(z, h, k)` -/
+
+/-- The box of five-tuples `((x,y),(x',y'),t)`. -/
+def box5 (A : Finset ℤ) (T : Finset ℤ) : Finset (((ℤ × ℤ) × (ℤ × ℤ)) × ℤ) :=
+  ((A ×ˢ A) ×ˢ (A ×ˢ A)) ×ˢ T
+
+/-- The corner weight product of a five-tuple. -/
+def prod5 (A : Finset ℤ) (p : ((ℤ × ℤ) × (ℤ × ℤ)) × ℤ) : ℕ :=
+  wgt A p.2 p.1.1.1 p.1.1.2 * wgt A p.2 p.1.2.1 p.1.1.2
+    * wgt A p.2 p.1.1.1 p.1.2.2 * wgt A p.2 p.1.2.1 p.1.2.2
+
+/-- The projection of a five-tuple to `(z, h, k)`. -/
+def proj5 (p : ((ℤ × ℤ) × (ℤ × ℤ)) × ℤ) : ℤ × ℤ × ℤ :=
+  (p.2 - p.1.1.1 ^ 3 + p.1.1.2 ^ 3, p.1.2.1 ^ 3 - p.1.1.1 ^ 3, p.1.2.2 ^ 3 - p.1.1.2 ^ 3)
+
+/-- The five-fold weighted rectangle sum. -/
+def rSum5 (A : Finset ℤ) (T : Finset ℤ) : ℕ := ∑ p ∈ box5 A T, prod5 A p
+
+/-- Each corner weight product is at most `L⁴`. -/
+theorem prod5_le_chordMax (A : Finset ℤ) (p : ((ℤ × ℤ) × (ℤ × ℤ)) × ℤ) :
+    prod5 A p ≤ (chordMax A) ^ 4 :=
+  prod_wgt_le_chordMax A p.2 p.1.1.1 p.1.2.1 p.1.1.2 p.1.2.2
+
+/-- The five-fold sum is controlled by the size of its support. -/
+theorem rSum5_le_support (A : Finset ℤ) (T : Finset ℤ) :
+    rSum5 A T ≤ (chordMax A) ^ 4 * ((box5 A T).filter (fun p => prod5 A p ≠ 0)).card := by
+  have hsupp : rSum5 A T = ∑ p ∈ (box5 A T).filter (fun p => prod5 A p ≠ 0), prod5 A p := by
+    unfold rSum5
+    rw [Finset.sum_filter]
+    refine Finset.sum_congr rfl (fun p _ => ?_)
+    by_cases hp : prod5 A p = 0
+    · rw [if_neg (by simp [hp])]
+      simp [hp]
+    · rw [if_pos hp]
+  rw [hsupp]
+  calc ∑ p ∈ (box5 A T).filter (fun p => prod5 A p ≠ 0), prod5 A p
+      ≤ ∑ p ∈ (box5 A T).filter (fun p => prod5 A p ≠ 0), (chordMax A) ^ 4 :=
+        Finset.sum_le_sum (fun p _ => prod5_le_chordMax A p)
+    _ = (chordMax A) ^ 4 * ((box5 A T).filter (fun p => prod5 A p ≠ 0)).card := by
+        rw [Finset.sum_const, smul_eq_mul, mul_comm]
+
+/-- The cube map is injective on `ℤ` (the missing input for the fibre bound). -/
+theorem cube_injective : Function.Injective (fun z : ℤ => z ^ 3) := by
+  intro a b hab
+  have hab3 : a ^ 3 = b ^ 3 := hab
+  have hid : a ^ 3 - b ^ 3 = (a - b) * (a ^ 2 + a * b + b ^ 2) := by ring
+  rw [hab3, sub_self] at hid
+  rcases mul_eq_zero.mp hid.symm with h1 | h1
+  · linarith
+  · nlinarith [sq_nonneg (a + b), sq_nonneg a, sq_nonneg b, sq_nonneg (a - b)]
+
+/-- The non-degenerate five-tuple box: the endpoints of each side differ. -/
+def box5nd (A : Finset ℤ) (T : Finset ℤ) : Finset (((ℤ × ℤ) × (ℤ × ℤ)) × ℤ) :=
+  (box5 A T).filter (fun p => p.1.1.1 ≠ p.1.2.1 ∧ p.1.1.2 ≠ p.1.2.2)
+
+/-- Membership in the fibre filter, unfolded. -/
+theorem mem_fibre5 {A T : Finset ℤ} {q : ℤ × ℤ × ℤ} {p : ((ℤ × ℤ) × (ℤ × ℤ)) × ℤ} :
+    p ∈ ((box5nd A T).filter (fun p => prod5 A p ≠ 0)).filter (fun p => proj5 p = q)
+      ↔ p ∈ box5nd A T ∧ prod5 A p ≠ 0 ∧ proj5 p = q := by
+  simp only [Finset.mem_filter]
+  tauto
+
+/-- The `Fin 4`-indexed endpoint box: `e 0 = x`, `e 1 = y`, `e 2 = x'`, `e 3 = y'`. -/
+def eBox (A : Finset ℤ) : Finset (Fin 4 → ℤ) := Fintype.piFinset (fun _ : Fin 4 => A)
+
+/-- The `Fin 4`-indexed five-tuple box `(endpoints, t)`. -/
+def box5N (A : Finset ℤ) (T : Finset ℤ) : Finset ((Fin 4 → ℤ) × ℤ) := eBox A ×ˢ T
+
+/-- The corner product `W(x,y) W(x',y) W(x,y') W(x',y')`. -/
+def prod5N (A : Finset ℤ) (p : (Fin 4 → ℤ) × ℤ) : ℕ :=
+  wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1)
+    * wgt A p.2 (p.1 0) (p.1 3) * wgt A p.2 (p.1 2) (p.1 3)
+
+/-- The projection to `(z, h, k)`, typed as in `rectSet`. -/
+def proj5N (p : (Fin 4 → ℤ) × ℤ) : (ℤ × ℤ) × ℤ :=
+  ((p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3, (p.1 2) ^ 3 - (p.1 0) ^ 3),
+    (p.1 3) ^ 3 - (p.1 1) ^ 3)
+
+/-- The non-degenerate part: `x ≠ x'` and `y ≠ y'`. -/
+def box5Nnd (A : Finset ℤ) (T : Finset ℤ) : Finset ((Fin 4 → ℤ) × ℤ) :=
+  (box5N A T).filter (fun p => p.1 0 ≠ p.1 2 ∧ p.1 1 ≠ p.1 3)
+
+/-- The corner product is at most `L⁴`. -/
+theorem prod5N_le (A : Finset ℤ) (p : (Fin 4 → ℤ) × ℤ) :
+    prod5N A p ≤ (chordMax A) ^ 4 :=
+  prod_wgt_le_chordMax A p.2 (p.1 0) (p.1 2) (p.1 1) (p.1 3)
+
+/-- Membership in the `Fin 4` fibre filter. -/
+theorem mem_fibre5N {A T : Finset ℤ} {q : (ℤ × ℤ) × ℤ} {p : (Fin 4 → ℤ) × ℤ} :
+    p ∈ ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter (fun p => proj5N p = q)
+      ↔ p ∈ box5Nnd A T ∧ prod5N A p ≠ 0 ∧ proj5N p = q := by
+  simp only [Finset.mem_filter]
+  tauto
+
+/-- **Fibre bound (`Fin 4` form).** For each `(z,h,k)` at most `L²` non-degenerate five-tuples
+with nonzero corner product project to it. -/
+theorem fibre5N_card_le (A : Finset ℤ) (T : Finset ℤ) (q : (ℤ × ℤ) × ℤ) :
+    (((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter (fun p => proj5N p = q)).card
+      ≤ (chordMax A) ^ 2 := by
+  classical
+  have hinj : ∀ p ∈ ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+        (fun p => proj5N p = q),
+      ∀ p' ∈ ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter (fun p => proj5N p = q),
+      ((p.1 0, p.1 2), (p.1 1, p.1 3)) = ((p'.1 0, p'.1 2), (p'.1 1, p'.1 3)) → p = p' := by
+    intro p hp p' hp' heq
+    obtain ⟨-, -, hpq⟩ := mem_fibre5N.mp hp
+    obtain ⟨-, -, hp'q⟩ := mem_fibre5N.mp hp'
+    have e02 : (p.1 0, p.1 2) = (p'.1 0, p'.1 2) := congrArg Prod.fst heq
+    have e13 : (p.1 1, p.1 3) = (p'.1 1, p'.1 3) := congrArg Prod.snd heq
+    have h0 : p.1 0 = p'.1 0 := congrArg Prod.fst e02
+    have h2 : p.1 2 = p'.1 2 := congrArg Prod.snd e02
+    have h1 : p.1 1 = p'.1 1 := congrArg Prod.fst e13
+    have h3 : p.1 3 = p'.1 3 := congrArg Prod.snd e13
+    have he : p.1 = p'.1 := by
+      funext i
+      fin_cases i
+      · exact h0
+      · exact h1
+      · exact h2
+      · exact h3
+    have ht : p.2 = p'.2 := by
+      have hz1 := congrArg (fun r : (ℤ × ℤ) × ℤ => r.1.1) hpq
+      have hz2 := congrArg (fun r : (ℤ × ℤ) × ℤ => r.1.1) hp'q
+      simp only [proj5N] at hz1 hz2
+      rw [he] at hz1
+      linarith
+    exact Prod.ext he ht
+  by_cases h1 : q.1.2 = 0
+  · have hempty : ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+        (fun p => proj5N p = q) = ∅ := by
+      refine Finset.eq_empty_iff_forall_notMem.mpr ?_
+      intro p hp
+      obtain ⟨hpnd, -, hpq⟩ := mem_fibre5N.mp hp
+      obtain ⟨-, hne02, -⟩ := Finset.mem_filter.mp hpnd
+      have hv : p.1 2 ^ 3 = p.1 0 ^ 3 := by
+        have hc := congrArg (fun r : (ℤ × ℤ) × ℤ => r.1.2) hpq
+        simp only [proj5N] at hc
+        linarith
+      exact hne02 (cube_injective hv.symm)
+    rw [hempty]
+    simp
+  · by_cases h2 : q.2 = 0
+    · have hempty : ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+          (fun p => proj5N p = q) = ∅ := by
+        refine Finset.eq_empty_iff_forall_notMem.mpr ?_
+        intro p hp
+        obtain ⟨hpnd, -, hpq⟩ := mem_fibre5N.mp hp
+        obtain ⟨-, -, hne13⟩ := Finset.mem_filter.mp hpnd
+        have hv : p.1 3 ^ 3 = p.1 1 ^ 3 := by
+          have hc := congrArg (fun r : (ℤ × ℤ) × ℤ => r.2) hpq
+          simp only [proj5N] at hc
+          linarith
+        exact hne13 (cube_injective hv.symm)
+      rw [hempty]
+      simp
+    · have hsub : ∀ p ∈ ((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+          (fun p => proj5N p = q),
+          ((p.1 0, p.1 2), (p.1 1, p.1 3)) ∈
+            (((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2))
+              ×ˢ ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2))) := by
+        intro p hp
+        obtain ⟨hpnd, -, hpq⟩ := mem_fibre5N.mp hp
+        obtain ⟨hpbox, -, -⟩ := Finset.mem_filter.mp hpnd
+        obtain ⟨hpe, -⟩ := Finset.mem_product.mp hpbox
+        have hmem : ∀ i : Fin 4, p.1 i ∈ A := fun i => by
+          have := Fintype.mem_piFinset.mp hpe i
+          simpa using this
+        have hv1 : p.1 2 ^ 3 - p.1 0 ^ 3 = q.1.2 := by
+          have hc := congrArg (fun r : (ℤ × ℤ) × ℤ => r.1.2) hpq
+          simpa only [proj5N] using hc
+        have hv2 : p.1 3 ^ 3 - p.1 1 ^ 3 = q.2 := by
+          have hc := congrArg (fun r : (ℤ × ℤ) × ℤ => r.2) hpq
+          simpa only [proj5N] using hc
+        exact Finset.mem_product.mpr
+          ⟨Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hmem 0, hmem 2⟩, hv1⟩,
+           Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hmem 1, hmem 3⟩, hv2⟩⟩
+      have hcard_le : (((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+            (fun p => proj5N p = q)).card ≤
+          (((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2))
+            ×ˢ ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2))).card :=
+        Finset.card_le_card_of_injOn (fun p => ((p.1 0, p.1 2), (p.1 1, p.1 3))) hsub hinj
+      have hprod : (((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2))
+            ×ˢ ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2))).card
+          = ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2)).card
+            * ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2)).card :=
+        Finset.card_product _ _
+      have hb1 : ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2)).card
+          ≤ chordMax A := by
+        rw [card_swap_diff A h1]
+        by_cases hmem : q.1.2 ∈ cubeDiffs A
+        · exact rStar_le_chordMax hmem
+        · rw [rStar_eq_zero_of_notMem A hmem]
+          exact Nat.zero_le _
+      have hb2 : ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2)).card
+          ≤ chordMax A := by
+        rw [card_swap_diff A h2]
+        by_cases hmem : q.2 ∈ cubeDiffs A
+        · exact rStar_le_chordMax hmem
+        · rw [rStar_eq_zero_of_notMem A hmem]
+          exact Nat.zero_le _
+      calc (((box5Nnd A T).filter (fun p => prod5N A p ≠ 0)).filter
+            (fun p => proj5N p = q)).card
+          ≤ ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.1.2)).card
+              * ((A ×ˢ A).filter (fun r : ℤ × ℤ => r.2 ^ 3 - r.1 ^ 3 = q.2)).card := by
+            rw [← hprod]; exact hcard_le
+        _ ≤ chordMax A * chordMax A := Nat.mul_le_mul hb1 hb2
+        _ = (chordMax A) ^ 2 := by ring
+
+/-- The non-degenerate five-fold weighted rectangle sum. -/
+def rSum5N (A : Finset ℤ) (T : Finset ℤ) : ℕ := ∑ p ∈ box5Nnd A T, prod5N A p
+
+/-- `wgt` is nonzero exactly when the endpoints differ and the chord multiplicity is. -/
+theorem wgt_ne_zero (A : Finset ℤ) (t x y : ℤ) :
+    wgt A t x y ≠ 0 ↔ x ≠ y ∧ rStar A (t - x ^ 3 + y ^ 3) ≠ 0 := by
+  unfold wgt
+  by_cases h : x = y
+  · simp [h]
+  · simp [h]
+
+/-- A nonzero chord multiplicity forces its value into `V`. -/
+theorem mem_cubeDiffs_of_rStar_ne_zero {A : Finset ℤ} {d : ℤ} (h : rStar A d ≠ 0) :
+    d ∈ cubeDiffs A := by
+  by_contra hnot
+  exact h (rStar_eq_zero_of_notMem A hnot)
+
+/-- The projection of any supported tuple lands in the rectangle set. -/
+theorem proj5N_mem_rectSet {A T : Finset ℤ} {p : (Fin 4 → ℤ) × ℤ}
+    (hp : p ∈ (box5Nnd A T).filter (fun p => prod5N A p ≠ 0)) :
+    proj5N p ∈ rectSet (cubeDiffs A) := by
+  classical
+  obtain ⟨hpnd, hpne⟩ := Finset.mem_filter.mp hp
+  obtain ⟨hpbox, hne02, hne13⟩ := Finset.mem_filter.mp hpnd
+  obtain ⟨hpe, -⟩ := Finset.mem_product.mp hpbox
+  have hmem : ∀ i : Fin 4, p.1 i ∈ A := fun i => by
+    have := Fintype.mem_piFinset.mp hpe i
+    simpa using this
+  -- split the nonzero product into its four factors
+  have hf1 : wgt A p.2 (p.1 0) (p.1 1) ≠ 0 := by
+    intro h; exact hpne (by unfold prod5N; rw [h]; ring)
+  have hf2 : wgt A p.2 (p.1 2) (p.1 1) ≠ 0 := by
+    intro h; exact hpne (by unfold prod5N; rw [h]; ring)
+  have hf3 : wgt A p.2 (p.1 0) (p.1 3) ≠ 0 := by
+    intro h; exact hpne (by unfold prod5N; rw [h]; ring)
+  have hf4 : wgt A p.2 (p.1 2) (p.1 3) ≠ 0 := by
+    intro h; exact hpne (by unfold prod5N; rw [h]; ring)
+  -- each factor's chord value is in `V`
+  have hv1 : (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of_rStar_ne_zero ((wgt_ne_zero A _ _ _).mp hf1).2
+  have hv2 : (p.2 - (p.1 2) ^ 3 + (p.1 1) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of_rStar_ne_zero ((wgt_ne_zero A _ _ _).mp hf2).2
+  have hv3 : (p.2 - (p.1 0) ^ 3 + (p.1 3) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of_rStar_ne_zero ((wgt_ne_zero A _ _ _).mp hf3).2
+  have hv4 : (p.2 - (p.1 2) ^ 3 + (p.1 3) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of_rStar_ne_zero ((wgt_ne_zero A _ _ _).mp hf4).2
+  -- the two side differences are in `V`
+  have hh : ((p.1 2) ^ 3 - (p.1 0) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of A ⟨p.1 2, hmem 2, p.1 0, hmem 0, hne02.symm, rfl⟩
+  have hk : ((p.1 3) ^ 3 - (p.1 1) ^ 3) ∈ cubeDiffs A :=
+    mem_cubeDiffs_of A ⟨p.1 3, hmem 3, p.1 1, hmem 1, hne13.symm, rfl⟩
+  have hz0 : p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3 ∈ cubeDiffs A := hv1
+  have hz1 : (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) - ((p.1 2) ^ 3 - (p.1 0) ^ 3)
+      ∈ cubeDiffs A := by
+    rw [show (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) - ((p.1 2) ^ 3 - (p.1 0) ^ 3)
+        = p.2 - (p.1 2) ^ 3 + (p.1 1) ^ 3 from by ring]
+    exact hv2
+  have hz2 : (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) + ((p.1 3) ^ 3 - (p.1 1) ^ 3)
+      ∈ cubeDiffs A := by
+    rw [show (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) + ((p.1 3) ^ 3 - (p.1 1) ^ 3)
+        = p.2 - (p.1 0) ^ 3 + (p.1 3) ^ 3 from by ring]
+    exact hv3
+  have hz3 : (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) - ((p.1 2) ^ 3 - (p.1 0) ^ 3)
+      + ((p.1 3) ^ 3 - (p.1 1) ^ 3) ∈ cubeDiffs A := by
+    rw [show (p.2 - (p.1 0) ^ 3 + (p.1 1) ^ 3) - ((p.1 2) ^ 3 - (p.1 0) ^ 3)
+        + ((p.1 3) ^ 3 - (p.1 1) ^ 3) = p.2 - (p.1 2) ^ 3 + (p.1 3) ^ 3 from by ring]
+    exact hv4
+  exact mem_rectSet.mpr ⟨hz0, hh, hk, hz1, hz2, hz3⟩
+
+/-- **Block 2, non-degenerate part**: `Σ_t R_t^{nd} ≤ L⁶ 𝒬(V)`. -/
+theorem rSum5N_le_rectCount (A : Finset ℤ) (T : Finset ℤ) :
+    rSum5N A T ≤ (chordMax A) ^ 6 * rectCount (cubeDiffs A) := by
+  classical
+  set S := (box5Nnd A T).filter (fun p => prod5N A p ≠ 0) with hS
+  have hsupp : rSum5N A T = ∑ p ∈ S, prod5N A p := by
+    unfold rSum5N
+    rw [Finset.sum_filter]
+    refine Finset.sum_congr rfl (fun p _ => ?_)
+    by_cases hp : prod5N A p = 0
+    · rw [if_neg (by simp [hp])]; simp [hp]
+    · rw [if_pos hp]
+  have hbound1 : ∑ p ∈ S, prod5N A p ≤ (chordMax A) ^ 4 * S.card := by
+    calc ∑ p ∈ S, prod5N A p ≤ ∑ p ∈ S, (chordMax A) ^ 4 :=
+          Finset.sum_le_sum (fun p _ => prod5N_le A p)
+      _ = (chordMax A) ^ 4 * S.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
+  have hfib : S.card = ∑ q ∈ S.image proj5N, (S.filter (fun p => proj5N p = q)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun p hp => Finset.mem_image_of_mem proj5N hp)
+  have hbound2 : S.card ≤ (chordMax A) ^ 2 * (S.image proj5N).card := by
+    have h1 : ∀ q ∈ S.image proj5N, (S.filter (fun p => proj5N p = q)).card ≤ (chordMax A) ^ 2 :=
+      fun q _ => fibre5N_card_le A T q
+    calc S.card = ∑ q ∈ S.image proj5N, (S.filter (fun p => proj5N p = q)).card := hfib
+      _ ≤ ∑ q ∈ S.image proj5N, (chordMax A) ^ 2 := Finset.sum_le_sum h1
+      _ = (chordMax A) ^ 2 * (S.image proj5N).card := by
+          rw [Finset.sum_const, smul_eq_mul, mul_comm]
+  have himage : (S.image proj5N).card ≤ rectCount (cubeDiffs A) := by
+    have hsub : S.image proj5N ⊆ rectSet (cubeDiffs A) := by
+      intro q hq
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hq
+      exact proj5N_mem_rectSet hp
+    exact Finset.card_le_card hsub
+  calc rSum5N A T = ∑ p ∈ S, prod5N A p := hsupp
+    _ ≤ (chordMax A) ^ 4 * S.card := hbound1
+    _ ≤ (chordMax A) ^ 4 * ((chordMax A) ^ 2 * (S.image proj5N).card) :=
+        Nat.mul_le_mul_left _ hbound2
+    _ ≤ (chordMax A) ^ 4 * ((chordMax A) ^ 2 * rectCount (cubeDiffs A)) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ himage)
+    _ = (chordMax A) ^ 6 * rectCount (cubeDiffs A) := by ring
+
+/-! #### Block 2, degenerate part: row and column coincidences -/
+
+/-- The full five-tuple weighted rectangle sum. -/
+def rSum5All (A : Finset ℤ) (T : Finset ℤ) : ℕ := ∑ p ∈ box5N A T, prod5N A p
+
+/-- The `x = x'` degenerate class. -/
+def degX (A : Finset ℤ) (T : Finset ℤ) : ℕ :=
+  ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), prod5N A p
+
+/-- The `y = y'` degenerate class. -/
+def degY (A : Finset ℤ) (T : Finset ℤ) : ℕ :=
+  ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), prod5N A p
+
+/-- Summing over a union costs at most the sum of the two sums. -/
+theorem sum_union_le' {α : Type*} [DecidableEq α] (s t : Finset α) (f : α → ℕ) :
+    ∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x := by
+  have hunion : s ∪ t = s ∪ (t \ s) := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_sdiff]
+    tauto
+  rw [hunion, Finset.sum_union Finset.disjoint_sdiff]
+  have h2 : ∑ x ∈ t \ s, f x ≤ ∑ x ∈ t, f x :=
+    Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset (fun x _ _ => Nat.zero_le _)
+  omega
+
+/-- **Splitting** the full sum into the non-degenerate and the two degenerate classes. -/
+theorem rSum5All_le_split (A : Finset ℤ) (T : Finset ℤ) :
+    rSum5All A T ≤ rSum5N A T + degX A T + degY A T := by
+  classical
+  have hcover : box5N A T ⊆ box5Nnd A T
+      ∪ ((box5N A T).filter (fun p => p.1 0 = p.1 2)
+        ∪ (box5N A T).filter (fun p => p.1 1 = p.1 3)) := by
+    intro p hp
+    by_cases h0 : p.1 0 = p.1 2
+    · exact Finset.mem_union_right _ (Finset.mem_union_left _
+        (Finset.mem_filter.mpr ⟨hp, h0⟩))
+    · by_cases h1 : p.1 1 = p.1 3
+      · exact Finset.mem_union_right _ (Finset.mem_union_right _
+          (Finset.mem_filter.mpr ⟨hp, h1⟩))
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hp, h0, h1⟩)
+  have h1 : rSum5All A T ≤ ∑ p ∈ box5Nnd A T
+      ∪ ((box5N A T).filter (fun p => p.1 0 = p.1 2)
+        ∪ (box5N A T).filter (fun p => p.1 1 = p.1 3)), prod5N A p := by
+    unfold rSum5All
+    exact Finset.sum_le_sum_of_subset_of_nonneg hcover (fun p _ _ => Nat.zero_le _)
+  have h2 : ∑ p ∈ box5Nnd A T
+      ∪ ((box5N A T).filter (fun p => p.1 0 = p.1 2)
+        ∪ (box5N A T).filter (fun p => p.1 1 = p.1 3)), prod5N A p
+      ≤ ∑ p ∈ box5Nnd A T, prod5N A p
+        + ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), prod5N A p
+        + ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), prod5N A p := by
+    have hle := sum_union_le' (box5Nnd A T)
+      ((box5N A T).filter (fun p => p.1 0 = p.1 2)
+        ∪ (box5N A T).filter (fun p => p.1 1 = p.1 3)) (prod5N A)
+    have hle2 := sum_union_le'
+      ((box5N A T).filter (fun p => p.1 0 = p.1 2))
+      ((box5N A T).filter (fun p => p.1 1 = p.1 3)) (prod5N A)
+    omega
+  calc rSum5All A T ≤ _ := h1
+    _ ≤ _ := h2
+    _ = rSum5N A T + degX A T + degY A T := rfl
+
+/-! #### Towards the integer synthesis (§6 of the reconstruction) -/
+
+/-- The total mass `Σ_t S_t` is at most `N⁴`. -/
+theorem sum_sSum_le (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ t ∈ T, sSum A t ≤ A.card ^ 4 := by
+  have hswap : ∑ t ∈ T, sSum A t = ∑ x ∈ A, ∑ y ∈ A, ∑ t ∈ T, wgt A t x y := by
+    unfold sSum
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl (fun x _ => ?_)
+    rw [Finset.sum_comm]
+  have hterm : ∀ x ∈ A, ∀ y ∈ A, ∑ t ∈ T, wgt A t x y ≤ A.card * (A.card - 1) :=
+    fun x _ y _ => sum_wgt_le A T x y
+  calc ∑ t ∈ T, sSum A t = ∑ x ∈ A, ∑ y ∈ A, ∑ t ∈ T, wgt A t x y := hswap
+    _ ≤ ∑ x ∈ A, ∑ y ∈ A, A.card * (A.card - 1) :=
+        Finset.sum_le_sum (fun x hx => Finset.sum_le_sum (fun y hy => hterm x hx y hy))
+    _ = A.card ^ 2 * (A.card * (A.card - 1)) := by
+        rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+        ring
+    _ ≤ A.card ^ 4 := by
+        have h1 : A.card * (A.card - 1) ≤ A.card * A.card :=
+          Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+        calc A.card ^ 2 * (A.card * (A.card - 1)) ≤ A.card ^ 2 * (A.card * A.card) :=
+              Nat.mul_le_mul_left _ h1
+          _ = A.card ^ 4 := by ring
+
+/-- The fourth powers of `S_t` are controlled by the rectangle sum: `Σ S⁴ ≤ N⁴ Σ R`. -/
+theorem sum_sSum_pow_four_le (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ t ∈ T, (sSum A t) ^ 4 ≤ A.card ^ 4 * ∑ t ∈ T, rSum A t := by
+  calc ∑ t ∈ T, (sSum A t) ^ 4 ≤ ∑ t ∈ T, A.card ^ 4 * rSum A t :=
+        Finset.sum_le_sum (fun t _ => sSum_pow_four_le A t)
+    _ = A.card ^ 4 * ∑ t ∈ T, rSum A t := by rw [Finset.mul_sum]
+
+/-- **Synthesis, left half**: `(Σ S²)³ ≤ (Σ S)² · N⁴ · Σ R`. -/
+theorem sSum_cube_le_rSum (A : Finset ℤ) (T : Finset ℤ) :
+    (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3
+      ≤ (∑ t ∈ T, (sSum A t : ℝ)) ^ 2
+        * ((A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ)) := by
+  have h1 := sSum_cube_le A T
+  have h2 : (∑ t ∈ T, (sSum A t : ℝ) ^ 4)
+      ≤ (A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ) := by
+    have h2n := sum_sSum_pow_four_le A T
+    have hcast : ((∑ t ∈ T, (sSum A t) ^ 4 : ℕ) : ℝ)
+        = ∑ t ∈ T, (sSum A t : ℝ) ^ 4 := by push_cast; ring
+    have hcast2 : ((A.card ^ 4 * ∑ t ∈ T, rSum A t : ℕ) : ℝ)
+        = (A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ) := by push_cast; ring
+    calc (∑ t ∈ T, (sSum A t : ℝ) ^ 4)
+        = ((∑ t ∈ T, (sSum A t) ^ 4 : ℕ) : ℝ) := hcast.symm
+      _ ≤ ((A.card ^ 4 * ∑ t ∈ T, rSum A t : ℕ) : ℝ) := by exact_mod_cast h2n
+      _ = (A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ) := hcast2
+  calc (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3
+      ≤ (∑ t ∈ T, (sSum A t : ℝ)) ^ 2 * (∑ t ∈ T, (sSum A t : ℝ) ^ 4) := h1
+    _ ≤ (∑ t ∈ T, (sSum A t : ℝ)) ^ 2
+          * ((A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ)) := by
+        refine mul_le_mul_of_nonneg_left h2 ?_
+        positivity
+
 end CubicSupport
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
