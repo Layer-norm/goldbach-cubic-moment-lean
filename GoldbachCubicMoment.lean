@@ -3252,11 +3252,17 @@ def F1 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := (eightEnds q).card = 8
 /-- `F1'`: the cross-side endpoints differ (`x i ≠ y j` for all `i, j`). -/
 def F1cross (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := ∀ i j : Fin 4, q.1 i ≠ q.2 j
 
-/-- `F2`/`F3`: no cross-side equal pair-sums and no equal pair-square-sums. -/
-def F23 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+/-- `F2`: no cross-side equal pair-sums. -/
+def F2 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+  ∀ i j : Fin 4 × Fin 4, i.1 ≠ i.2 → j.1 ≠ j.2 → q.1 i.1 + q.1 i.2 ≠ q.2 j.1 + q.2 j.2
+
+/-- `F3`: no cross-side equal pair-square-sums. -/
+def F3 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
   ∀ i j : Fin 4 × Fin 4, i.1 ≠ i.2 → j.1 ≠ j.2 →
-    q.1 i.1 + q.1 i.2 ≠ q.2 j.1 + q.2 j.2
-      ∧ q.1 i.1 ^ 2 + q.1 i.2 ^ 2 ≠ q.2 j.1 ^ 2 + q.2 j.2 ^ 2
+    q.1 i.1 ^ 2 + q.1 i.2 ^ 2 ≠ q.2 j.1 ^ 2 + q.2 j.2 ^ 2
+
+/-- `F2`/`F3` together. -/
+def F23 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := F2 q ∧ F3 q
 
 /-- `F4`: total sums differ by more than `2`. -/
 def F4 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
@@ -3565,7 +3571,103 @@ theorem sumSq_moment_le (A : Finset ℕ) (L2 : ℕ) (hL2 : ∀ m, r2pair A m ≤
     _ = L2 * ∑ m ∈ sumSqImage A, r2pair A m := (Finset.mul_sum _ _ _).symm
     _ = L2 * A.card ^ 2 := by rw [sum_r2pair_eq]
 
+/-- Violation of `F2` alone (a cross-side equal pair-sum). -/
+noncomputable def violF2 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F2 q)
+
+/-- Violation of `F3` alone (a cross-side equal pair-square-sum). -/
+noncomputable def violF3 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F3 q)
+
+/-- The `F2`/`F3` violation class splits into the two rows of CMR §4's table. -/
+theorem violF23_subset (A : Finset ℕ) (P : Polynomial ℤ) :
+    violF23 A P ⊆ violF2 A P ∪ violF3 A P := by
+  classical
+  intro q hq
+  have hcol : q ∈ collisionSet A P := (Finset.mem_filter.mp hq).1
+  have hnot : ¬ F23 q := (Finset.mem_filter.mp hq).2
+  by_cases h2 : F2 q
+  · have h3 : ¬ F3 q := fun h3 => hnot ⟨h2, h3⟩
+    exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hcol, h3⟩)
+  · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h2⟩)
+
+theorem violF23_card_le (A : Finset ℕ) (P : Polynomial ℤ) :
+    (violF23 A P).card ≤ (violF2 A P).card + (violF3 A P).card := by
+  classical
+  have h1 := Finset.card_le_card (violF23_subset A P)
+  have h2 := Finset.card_union_le (violF2 A P) (violF3 A P)
+  omega
+
+/-- **Finer interface**: one `N5Bound` per row of CMR §4's table (`F1` cross-side, `F1`
+same-side, `F2`, `F3`, `F4`, `F5`, `F6`). -/
+def D8ViolationBoundFine (P : Polynomial ℤ) : Prop :=
+  N5Bound (fun A => violCross A P) ∧ N5Bound (fun A => violF1 A P)
+    ∧ N5Bound (fun A => violF2 A P) ∧ N5Bound (fun A => violF3 A P)
+    ∧ N5Bound (fun A => violF4 A P) ∧ N5Bound (fun A => violF5 A P)
+    ∧ N5Bound (fun A => violF6 A P)
+
+/-- The finer interface implies the coarse one (merging the `F2` and `F3` rows). -/
+theorem D8ViolationBound_of_fine (P : Polynomial ℤ) (h : D8ViolationBoundFine P) :
+    D8ViolationBound P := by
+  classical
+  obtain ⟨hX, hF1, hF2, hF3, hF4, hF5, hF6⟩ := h
+  refine ⟨hX, ?_, hF1, hF4, hF5, hF6⟩
+  intro ε hε
+  obtain ⟨C2, hC2, hb2⟩ := hF2 ε hε
+  obtain ⟨C3, hC3, hb3⟩ := hF3 ε hε
+  refine ⟨C2 + C3, by positivity, ?_⟩
+  intro M hM A hA
+  have e2 := hb2 M hM A hA
+  have e3 := hb3 M hM A hA
+  have hsplit : ((violF23 A P).card : ℝ) ≤ ((violF2 A P).card : ℝ) + ((violF3 A P).card : ℝ) := by
+    exact_mod_cast violF23_card_le A P
+  have hB : (0 : ℝ) ≤ (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) := by positivity
+  nlinarith [e2, e3, hsplit]
+
 end D8
+
+/-- The second moment `E₂ = #{(x₁,x₂,y₁,y₂) ∈ A⁴ : x₁³+x₂³ = y₁³+y₂³}` (i.e. `∫|S|⁴`). -/
+def E2 (A : Finset ℤ) : ℕ :=
+  (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+    q.1.1 ^ 3 + q.1.2 ^ 3 = q.2.1 ^ 3 + q.2.2 ^ 3)).card
+
+/-- **Second moment identity** `E₂ = Σ_t r₂(t)²` — the `F6` row of CMR §4's table consumes
+`E₂²`, so this identity is the interface between that row and the two-fold fibre bounds. -/
+theorem E2_eq_sum_r2 (A : Finset ℤ) :
+    E2 A = ∑ t ∈ sumImage2 A, (r2 A t) ^ 2 := by
+  unfold E2 r2 sumImage2
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+      q.1.1 ^ 3 + q.1.2 ^ 3 = q.2.1 ^ 3 + q.2.2 ^ 3))
+    (f := fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 3 + q.1.2 ^ 3)
+    (t := (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3))
+    (fun q hq => Finset.mem_image_of_mem _ (Finset.mem_product.mp (Finset.mem_filter.mp hq).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun t ht => ?_)
+  have hfib : ((((A ×ˢ A) ×ˢ (A ×ˢ A)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 3 + q.1.2 ^ 3 = q.2.1 ^ 3 + q.2.2 ^ 3)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 3 + q.1.2 ^ 3 = t))
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t)) := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_product]
+    constructor
+    · intro h
+      obtain ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, h5⟩, h6⟩ := h
+      exact ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, by omega⟩⟩
+    · intro h
+      obtain ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, h7⟩⟩ := h
+      exact ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, by omega⟩, h6⟩
+  rw [hfib, show (((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t))).card
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t)).card
+        * ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t)).card
+      from Finset.card_product _ _]
+  ring
 
 end CubicSupport
 
