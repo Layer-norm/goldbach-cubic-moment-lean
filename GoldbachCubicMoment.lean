@@ -5315,6 +5315,281 @@ theorem step_diff_determines_sq (κ z z' h : ℤ) (hh : h ≠ 0)
 
 end CubicSupport
 
+/-! ### Rectangle rigidity for cubic values (ported, with attribution)
+
+Source: `Flatseafly/goldbach-eighth-moment-notes`,
+`lean/DraftCubicMahlerAffineProof.lean` — theorem `cubic_triple_rectangle_fiber_bound`
+and the support lemmas it needs (`signedDivisors*`, `cubic_eval_eq`, `cubic_depress`,
+`triple_newton_poly_eq`). Copied verbatim so that this file stays self-contained.
+
+The content: if `(u1,u2,u3,h,k)` has the four corner value-sums `T00, T10, T01, T11` over
+the rectangle `{0,h} × {0,k}` and `Δ = T11 - T10 - T01 + T00 ≠ 0`, then there are at most
+`24 τ(|Δ|)²` such tuples. This is the rectangle-rigidity input behind the `D8`
+reduction's violation bounds. -/
+
+open Finset Polynomial Classical
+
+namespace RectangleRigidity
+
+
+private def signedDivisors (u : ℤ) : Finset ℤ :=
+  (u.natAbs.divisors.image fun d : ℕ => (d : ℤ)) ∪
+    (u.natAbs.divisors.image fun d : ℕ => -(d : ℤ))
+
+private theorem signedDivisors_card (u : ℤ) :
+    (signedDivisors u).card ≤ 2 * u.natAbs.divisors.card := by
+  unfold signedDivisors
+  rw [two_mul]
+  exact (Finset.card_union_le _ _).trans
+    (Nat.add_le_add Finset.card_image_le Finset.card_image_le)
+
+private theorem signedDivisors_mem {u h : ℤ} (hu : u ≠ 0) (hd : h ∣ u) :
+    h ∈ signedDivisors u := by
+  have habs : u.natAbs ≠ 0 := Int.natAbs_ne_zero.mpr hu
+  have hh : h.natAbs ∈ u.natAbs.divisors :=
+    Nat.mem_divisors.mpr ⟨Int.natAbs_dvd_natAbs.mpr hd, habs⟩
+  unfold signedDivisors
+  by_cases hn : 0 ≤ h
+  · exact mem_union_left _ (mem_image.mpr ⟨h.natAbs, hh, Int.natAbs_of_nonneg hn⟩)
+  · exact mem_union_right _ (mem_image.mpr ⟨h.natAbs, hh,
+      (Int.eq_neg_natAbs_of_nonpos (le_of_not_ge hn)).symm⟩)
+
+private theorem signedDivisors_ne_zero {u h : ℤ} (hh : h ∈ signedDivisors u) : h ≠ 0 := by
+  have hpos {n : ℕ} (hn : n ∈ u.natAbs.divisors) : 0 < n := Nat.pos_of_mem_divisors hn
+  unfold signedDivisors at hh
+  rcases mem_union.mp hh with hh | hh
+  · obtain ⟨n, hn, rfl⟩ := mem_image.mp hh
+    exact Int.ofNat_ne_zero.mpr (hpos hn).ne'
+  · obtain ⟨n, hn, rfl⟩ := mem_image.mp hh
+    exact neg_ne_zero.mpr (Int.ofNat_ne_zero.mpr (hpos hn).ne')
+
+private theorem cubic_eval_eq (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (x : ℤ) :
+    P.eval x = P.coeff 3 * x ^ 3 + P.coeff 2 * x ^ 2 + P.coeff 1 * x + P.coeff 0 := by
+  rw [Polynomial.eval_eq_sum_range, hdeg]
+  simp [Finset.sum_range_succ]
+  ring
+
+private theorem cubic_depress (a b c e x : ℤ) :
+    27 * a ^ 2 * (a * x ^ 3 + b * x ^ 2 + c * x + e) =
+      (3 * a * x + b) ^ 3 + (9 * a * c - 3 * b ^ 2) * (3 * a * x + b) +
+        (27 * a ^ 2 * e - 9 * a * b * c + 2 * b ^ 3) := by
+  ring
+
+private theorem triple_newton_poly_eq (u₁ u₂ u₃ v₁ v₂ v₃ : ℤ)
+    (hS1 : u₁ + u₂ + u₃ = v₁ + v₂ + v₃)
+    (hS2 : u₁ ^ 2 + u₂ ^ 2 + u₃ ^ 2 = v₁ ^ 2 + v₂ ^ 2 + v₃ ^ 2)
+    (hS3 : u₁ ^ 3 + u₂ ^ 3 + u₃ ^ 3 = v₁ ^ 3 + v₂ ^ 3 + v₃ ^ 3) :
+    ({u₁, u₂, u₃} : Multiset ℤ) = {v₁, v₂, v₃} := by
+  have he1 : u₁ + u₂ + u₃ = v₁ + v₂ + v₃ := hS1
+  have he2 : u₁ * u₂ + u₁ * u₃ + u₂ * u₃ = v₁ * v₂ + v₁ * v₃ + v₂ * v₃ := by
+    have h1 : 2 * (u₁ * u₂ + u₁ * u₃ + u₂ * u₃) = (u₁ + u₂ + u₃) ^ 2 - (u₁ ^ 2 + u₂ ^ 2 + u₃ ^ 2) := by ring
+    have h2 : 2 * (v₁ * v₂ + v₁ * v₃ + v₂ * v₃) = (v₁ + v₂ + v₃) ^ 2 - (v₁ ^ 2 + v₂ ^ 2 + v₃ ^ 2) := by ring
+    have hdiff : 2 * (u₁ * u₂ + u₁ * u₃ + u₂ * u₃) = 2 * (v₁ * v₂ + v₁ * v₃ + v₂ * v₃) := by
+      rw [h1, h2, hS1, hS2]
+    linarith
+  have he3 : u₁ * u₂ * u₃ = v₁ * v₂ * v₃ := by
+    have h1 : 6 * (u₁ * u₂ * u₃) = (u₁ + u₂ + u₃) ^ 3 - 3 * (u₁ + u₂ + u₃) * (u₁ ^ 2 + u₂ ^ 2 + u₃ ^ 2) +
+        2 * (u₁ ^ 3 + u₂ ^ 3 + u₃ ^ 3) := by ring
+    have h2 : 6 * (v₁ * v₂ * v₃) = (v₁ + v₂ + v₃) ^ 3 - 3 * (v₁ + v₂ + v₃) * (v₁ ^ 2 + v₂ ^ 2 + v₃ ^ 2) +
+        2 * (v₁ ^ 3 + v₂ ^ 3 + v₃ ^ 3) := by ring
+    have hdiff : 6 * (u₁ * u₂ * u₃) = 6 * (v₁ * v₂ * v₃) := by
+      rw [h1, h2, hS1, hS2, hS3]
+    linarith
+  let Pu : Polynomial ℤ :=
+    (Polynomial.X - Polynomial.C u₁) * (Polynomial.X - Polynomial.C u₂) * (Polynomial.X - Polynomial.C u₃)
+  let Pv : Polynomial ℤ :=
+    (Polynomial.X - Polynomial.C v₁) * (Polynomial.X - Polynomial.C v₂) * (Polynomial.X - Polynomial.C v₃)
+  have hP_eq : Pu = Pv := by
+    have h_expand (x y z : ℤ) :
+        (Polynomial.X - Polynomial.C x) * (Polynomial.X - Polynomial.C y) * (Polynomial.X - Polynomial.C z) =
+          Polynomial.X ^ 3 - Polynomial.C (x + y + z) * Polynomial.X ^ 2 +
+            Polynomial.C (x * y + x * z + y * z) * Polynomial.X - Polynomial.C (x * y * z) := by
+      simp only [map_add, map_mul]
+      ring
+    dsimp [Pu, Pv]
+    rw [h_expand u₁ u₂ u₃, h_expand v₁ v₂ v₃, he1, he2, he3]
+  have hroots_u : Pu.roots = {u₁, u₂, u₃} := by
+    dsimp [Pu]
+    rw [Polynomial.roots_mul (mul_ne_zero (mul_ne_zero (Polynomial.X_sub_C_ne_zero u₁)
+        (Polynomial.X_sub_C_ne_zero u₂)) (Polynomial.X_sub_C_ne_zero u₃)),
+      Polynomial.roots_mul (mul_ne_zero (Polynomial.X_sub_C_ne_zero u₁) (Polynomial.X_sub_C_ne_zero u₂)),
+      Polynomial.roots_X_sub_C, Polynomial.roots_X_sub_C, Polynomial.roots_X_sub_C]
+    ext x
+    simp
+  have hroots_v : Pv.roots = {v₁, v₂, v₃} := by
+    dsimp [Pv]
+    rw [Polynomial.roots_mul (mul_ne_zero (mul_ne_zero (Polynomial.X_sub_C_ne_zero v₁)
+        (Polynomial.X_sub_C_ne_zero v₂)) (Polynomial.X_sub_C_ne_zero v₃)),
+      Polynomial.roots_mul (mul_ne_zero (Polynomial.X_sub_C_ne_zero v₁) (Polynomial.X_sub_C_ne_zero v₂)),
+      Polynomial.roots_X_sub_C, Polynomial.roots_X_sub_C, Polynomial.roots_X_sub_C]
+    ext x
+    simp
+  rw [← hroots_u, ← hroots_v, hP_eq]
+
+theorem cubic_triple_rectangle_fiber_bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (T00 T10 T01 T11 : ℤ) (hDelta : T11 - T10 - T01 + T00 ≠ 0)
+    (S : Finset (ℤ × ℤ × ℤ × ℤ × ℤ))
+    (hS : ∀ q ∈ S,
+      let u1 := q.1; let u2 := q.2.1; let u3 := q.2.2.1; let h := q.2.2.2.1; let k := q.2.2.2.2
+      h ≠ 0 ∧ k ≠ 0 ∧
+      P.eval u1 + P.eval u2 + P.eval u3 = T00 ∧
+      P.eval (u1 + h) + P.eval (u2 + h) + P.eval (u3 + h) = T10 ∧
+      P.eval (u1 + k) + P.eval (u2 + k) + P.eval (u3 + k) = T01 ∧
+      P.eval (u1 + h + k) + P.eval (u2 + h + k) + P.eval (u3 + h + k) = T11) :
+    S.card ≤ 24 * (T11 - T10 - T01 + T00).natAbs.divisors.card ^ 2 := by
+  classical
+  let a := P.coeff 3
+  let b := P.coeff 2
+  let c := P.coeff 1
+  let e := P.coeff 0
+  have hP0 : P ≠ 0 := fun h0 => by simp [h0] at hdeg
+  have ha0 : a ≠ 0 := by
+    have hl := Polynomial.leadingCoeff_ne_zero.mpr hP0
+    rw [Polynomial.leadingCoeff, hdeg] at hl
+    exact hl
+  let Delta : ℤ := T11 - T10 - T01 + T00
+  let Dset := signedDivisors Delta
+  let S_hk (hk : ℤ × ℤ) : Finset (ℤ × ℤ × ℤ × ℤ × ℤ) :=
+    S.filter (fun q => q.2.2.2.1 = hk.1 ∧ q.2.2.2.2 = hk.2)
+  have hS_sub : S ⊆ (Dset ×ˢ Dset).biUnion S_hk := by
+    intro q hq
+    rcases hS q hq with ⟨hh0, hk0, h00, h10, h01, h11⟩
+    let u1 := q.1; let u2 := q.2.1; let u3 := q.2.2.1; let h := q.2.2.2.1; let k := q.2.2.2.2
+    have hDelta_id : Delta = h * k * (6 * a * (u1 + u2 + u3) + 9 * a * (h + k) + 6 * b) := by
+      dsimp [Delta]
+      rw [← h00, ← h10, ← h01, ← h11]
+      rw [cubic_eval_eq P hdeg u1, cubic_eval_eq P hdeg u2, cubic_eval_eq P hdeg u3,
+        cubic_eval_eq P hdeg (u1 + h), cubic_eval_eq P hdeg (u2 + h), cubic_eval_eq P hdeg (u3 + h),
+        cubic_eval_eq P hdeg (u1 + k), cubic_eval_eq P hdeg (u2 + k), cubic_eval_eq P hdeg (u3 + k),
+        cubic_eval_eq P hdeg (u1 + h + k), cubic_eval_eq P hdeg (u2 + h + k), cubic_eval_eq P hdeg (u3 + h + k)]
+      dsimp [a, b, c, e]
+      ring
+    have hh_dvd : h ∣ Delta := ⟨k * (6 * a * (u1 + u2 + u3) + 9 * a * (h + k) + 6 * b), by rw [hDelta_id]; ring⟩
+    have hk_dvd : k ∣ Delta := ⟨h * (6 * a * (u1 + u2 + u3) + 9 * a * (h + k) + 6 * b), by rw [hDelta_id]; ring⟩
+    exact Finset.mem_biUnion.mpr ⟨(h, k),
+      Finset.mem_product.mpr ⟨signedDivisors_mem hDelta hh_dvd, signedDivisors_mem hDelta hk_dvd⟩,
+      Finset.mem_filter.mpr ⟨hq, rfl, rfl⟩⟩
+  have hfib (hk : ℤ × ℤ) : (S_hk hk).card ≤ 6 := by
+    by_cases h_empty : S_hk hk = ∅
+    · rw [h_empty, Finset.card_empty]; omega
+    · obtain ⟨q₀, hq₀⟩ := Finset.nonempty_iff_ne_empty.mpr h_empty
+      have hq₀S := (Finset.mem_filter.mp hq₀).1
+      have hq₀_hk := (Finset.mem_filter.mp hq₀).2
+      rcases hS q₀ hq₀S with ⟨hh0, hk0, h00₀, h10₀, h01₀, h11₀⟩
+      have h_same_multiset : ∀ q ∈ S_hk hk,
+          ({q.1, q.2.1, q.2.2.1} : Multiset ℤ) = {q₀.1, q₀.2.1, q₀.2.2.1} := by
+        intro q hq
+        have hqS := (Finset.mem_filter.mp hq).1
+        have hq_hk := (Finset.mem_filter.mp hq).2
+        rcases hS q hqS with ⟨_, _, h00, h10, h01, h11⟩
+        have hh_eq : q.2.2.2.1 = q₀.2.2.2.1 := hq_hk.1.trans hq₀_hk.1.symm
+        have hk_eq : q.2.2.2.2 = q₀.2.2.2.2 := hq_hk.2.trans hq₀_hk.2.symm
+        have hDelta_q : Delta = q₀.2.2.2.1 * q₀.2.2.2.2 *
+            (6 * a * (q.1 + q.2.1 + q.2.2.1) + 9 * a * (q₀.2.2.2.1 + q₀.2.2.2.2) + 6 * b) := by
+          dsimp [Delta]
+          rw [← h00, ← h10, ← h01, ← h11, hh_eq, hk_eq]
+          rw [cubic_eval_eq P hdeg q.1, cubic_eval_eq P hdeg q.2.1, cubic_eval_eq P hdeg q.2.2.1,
+            cubic_eval_eq P hdeg (q.1 + q₀.2.2.2.1), cubic_eval_eq P hdeg (q.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q.2.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q.1 + q₀.2.2.2.2), cubic_eval_eq P hdeg (q.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q.1 + q₀.2.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q.2.1 + q₀.2.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q.2.2.1 + q₀.2.2.2.1 + q₀.2.2.2.2)]
+          dsimp [a, b, c, e]; ring
+        have hDelta_q0 : Delta = q₀.2.2.2.1 * q₀.2.2.2.2 *
+            (6 * a * (q₀.1 + q₀.2.1 + q₀.2.2.1) + 9 * a * (q₀.2.2.2.1 + q₀.2.2.2.2) + 6 * b) := by
+          dsimp [Delta]
+          rw [← h00₀, ← h10₀, ← h01₀, ← h11₀]
+          rw [cubic_eval_eq P hdeg q₀.1, cubic_eval_eq P hdeg q₀.2.1, cubic_eval_eq P hdeg q₀.2.2.1,
+            cubic_eval_eq P hdeg (q₀.1 + q₀.2.2.2.1), cubic_eval_eq P hdeg (q₀.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q₀.2.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q₀.1 + q₀.2.2.2.2), cubic_eval_eq P hdeg (q₀.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q₀.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q₀.1 + q₀.2.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q₀.2.1 + q₀.2.2.2.1 + q₀.2.2.2.2),
+            cubic_eval_eq P hdeg (q₀.2.2.1 + q₀.2.2.2.1 + q₀.2.2.2.2)]
+          dsimp [a, b, c, e]; ring
+        have hhk_ne : q₀.2.2.2.1 * q₀.2.2.2.2 ≠ 0 := mul_ne_zero hh0 hk0
+        have hlin1 : 6 * a * (q.1 + q.2.1 + q.2.2.1) = 6 * a * (q₀.1 + q₀.2.1 + q₀.2.2.1) := by
+          have hmul := mul_left_cancel₀ hhk_ne (hDelta_q.symm.trans hDelta_q0)
+          linarith
+        have hS1 : q.1 + q.2.1 + q.2.2.1 = q₀.1 + q₀.2.1 + q₀.2.2.1 :=
+          mul_left_cancel₀ (mul_ne_zero (by norm_num) ha0) hlin1
+        have h10_q : T10 - T00 = q₀.2.2.2.1 * (3 * a * (q.1 ^ 2 + q.2.1 ^ 2 + q.2.2.1 ^ 2) +
+            (3 * a * q₀.2.2.2.1 + 2 * b) * (q.1 + q.2.1 + q.2.2.1) +
+            3 * (a * q₀.2.2.2.1 ^ 2 + b * q₀.2.2.2.1 + c)) := by
+          rw [← h00, ← h10, hh_eq]
+          rw [cubic_eval_eq P hdeg q.1, cubic_eval_eq P hdeg q.2.1, cubic_eval_eq P hdeg q.2.2.1,
+            cubic_eval_eq P hdeg (q.1 + q₀.2.2.2.1), cubic_eval_eq P hdeg (q.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q.2.2.1 + q₀.2.2.2.1)]
+          dsimp [a, b, c, e]; ring
+        have h10_q0 : T10 - T00 = q₀.2.2.2.1 * (3 * a * (q₀.1 ^ 2 + q₀.2.1 ^ 2 + q₀.2.2.1 ^ 2) +
+            (3 * a * q₀.2.2.2.1 + 2 * b) * (q₀.1 + q₀.2.1 + q₀.2.2.1) +
+            3 * (a * q₀.2.2.2.1 ^ 2 + b * q₀.2.2.2.1 + c)) := by
+          rw [← h00₀, ← h10₀]
+          rw [cubic_eval_eq P hdeg q₀.1, cubic_eval_eq P hdeg q₀.2.1, cubic_eval_eq P hdeg q₀.2.2.1,
+            cubic_eval_eq P hdeg (q₀.1 + q₀.2.2.2.1), cubic_eval_eq P hdeg (q₀.2.1 + q₀.2.2.2.1),
+            cubic_eval_eq P hdeg (q₀.2.2.1 + q₀.2.2.2.1)]
+          dsimp [a, b, c, e]; ring
+        have hlin2 : 3 * a * (q.1 ^ 2 + q.2.1 ^ 2 + q.2.2.1 ^ 2) =
+            3 * a * (q₀.1 ^ 2 + q₀.2.1 ^ 2 + q₀.2.2.1 ^ 2) := by
+          have hmul := mul_left_cancel₀ hh0 (h10_q.symm.trans h10_q0)
+          rw [hS1] at hmul
+          linarith
+        have hS2 : q.1 ^ 2 + q.2.1 ^ 2 + q.2.2.1 ^ 2 = q₀.1 ^ 2 + q₀.2.1 ^ 2 + q₀.2.2.1 ^ 2 :=
+          mul_left_cancel₀ (mul_ne_zero (by norm_num) ha0) hlin2
+        have h00_q : T00 = a * (q.1 ^ 3 + q.2.1 ^ 3 + q.2.2.1 ^ 3) +
+            b * (q.1 ^ 2 + q.2.1 ^ 2 + q.2.2.1 ^ 2) + c * (q.1 + q.2.1 + q.2.2.1) + 3 * e := by
+          rw [← h00]
+          rw [cubic_eval_eq P hdeg q.1, cubic_eval_eq P hdeg q.2.1, cubic_eval_eq P hdeg q.2.2.1]
+          dsimp [a, b, c, e]; ring
+        have h00_q0 : T00 = a * (q₀.1 ^ 3 + q₀.2.1 ^ 3 + q₀.2.2.1 ^ 3) +
+            b * (q₀.1 ^ 2 + q₀.2.1 ^ 2 + q₀.2.2.1 ^ 2) + c * (q₀.1 + q₀.2.1 + q₀.2.2.1) + 3 * e := by
+          rw [← h00₀]
+          rw [cubic_eval_eq P hdeg q₀.1, cubic_eval_eq P hdeg q₀.2.1, cubic_eval_eq P hdeg q₀.2.2.1]
+          dsimp [a, b, c, e]; ring
+        have hlin3 : a * (q.1 ^ 3 + q.2.1 ^ 3 + q.2.2.1 ^ 3) =
+            a * (q₀.1 ^ 3 + q₀.2.1 ^ 3 + q₀.2.2.1 ^ 3) := by
+          have := h00_q.symm.trans h00_q0
+          rw [hS1, hS2] at this
+          linarith
+        have hS3 : q.1 ^ 3 + q.2.1 ^ 3 + q.2.2.1 ^ 3 = q₀.1 ^ 3 + q₀.2.1 ^ 3 + q₀.2.2.1 ^ 3 :=
+          mul_left_cancel₀ ha0 hlin3
+        exact triple_newton_poly_eq q.1 q.2.1 q.2.2.1 q₀.1 q₀.2.1 q₀.2.2.1 hS1 hS2 hS3
+      let perms : Finset (List ℤ) := ([q₀.1, q₀.2.1, q₀.2.2.1] : List ℤ).permutations.toFinset
+      have hmaps : ∀ q ∈ S_hk hk, ([q.1, q.2.1, q.2.2.1] : List ℤ) ∈ perms := by
+        intro q hq
+        rw [List.mem_toFinset, List.mem_permutations]
+        exact Multiset.coe_eq_coe.mp (h_same_multiset q hq)
+      have hinj : Set.InjOn (fun q : ℤ × ℤ × ℤ × ℤ × ℤ => ([q.1, q.2.1, q.2.2.1] : List ℤ))
+          (↑(S_hk hk) : Set (ℤ × ℤ × ℤ × ℤ × ℤ)) := by
+        intro q₁ hq₁ q₂ hq₂ hlist
+        have h1_hk := (Finset.mem_filter.mp hq₁).2
+        have h2_hk := (Finset.mem_filter.mp hq₂).2
+        simp only [List.cons.injEq, and_true] at hlist
+        exact Prod.ext hlist.1 (Prod.ext hlist.2.1 (Prod.ext hlist.2.2
+          (Prod.ext (h1_hk.1.trans h2_hk.1.symm) (h1_hk.2.trans h2_hk.2.symm))))
+      have hperms_le : perms.card ≤ 6 := by
+        calc
+          perms.card ≤ ([q₀.1, q₀.2.1, q₀.2.2.1] : List ℤ).permutations.length :=
+            List.toFinset_card_le _
+          _ = ([q₀.1, q₀.2.1, q₀.2.2.1] : List ℤ).length.factorial := List.length_permutations _
+          _ = 6 := by simp [Nat.factorial]
+      exact (Finset.card_le_card_of_injOn _ hmaps hinj).trans hperms_le
+  calc
+    S.card ≤ ((Dset ×ˢ Dset).biUnion S_hk).card := Finset.card_le_card hS_sub
+    _ ≤ ∑ hk ∈ Dset ×ˢ Dset, (S_hk hk).card := Finset.card_biUnion_le
+    _ ≤ ∑ _hk ∈ Dset ×ˢ Dset, 6 := Finset.sum_le_sum (fun hk _ => hfib hk)
+    _ = (Dset ×ˢ Dset).card * 6 := by simp [sum_const]
+    _ = Dset.card * Dset.card * 6 := by rw [Finset.card_product]
+    _ ≤ (2 * Delta.natAbs.divisors.card) * (2 * Delta.natAbs.divisors.card) * 6 := by
+        exact Nat.mul_le_mul_right 6
+          (Nat.mul_le_mul (signedDivisors_card Delta) (signedDivisors_card Delta))
+    _ = 24 * Delta.natAbs.divisors.card ^ 2 := by ring
+
+end RectangleRigidity
+
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
 
 On a prime power `p^e` the divisor count is `e + 1`; the growth of `e + 1` is matched

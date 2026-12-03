@@ -193,12 +193,35 @@ the `h`-formula gives `127`), and `𝒯₄` for general `Z` remains open.
 
 The `#6911` progress report and its README state: *"尚未突破的核心硬核：任意无结构临界稀疏集合
 （N ≍ M^{1/2}）的全局固定幂次节省 κ>0 仍未解决"* — independently the same verdict as the
-`N^{17/3}` floor of the `#5737` chain. Two of their verified lemmas are direct inputs for our six
-violation classes:
+`N^{17/3}` floor of the `#5737` chain. ### Ported (verified verbatim against pinned Mathlib)
 
-* `cubic_triple_rectangle_fiber_bound`: `S.card ≤ 24 τ(Δ)²`, `Δ = T₁₁ − T₁₀ − T₀₁ + T₀₀ ≠ 0`
-  (rectangle rigidity — the missing piece behind `RectangleBound`);
-* `mahler_affine_sixth_energy_bound`: `≤ C M^ε N³` (the two-parameter sixth moment, our `F4` row).
+Two of their theorems are now carried in this repository:
+
+* **`cubic_triple_rectangle_fiber_bound`** — `S.card ≤ 24 τ(Δ)²` with
+  `Δ = T₁₁ − T₁₀ − T₀₁ + T₀₀ ≠ 0`. This is *rectangle rigidity*: a triple `(u₁,u₂,u₃)` whose
+  four corner value-sums over the shift rectangle `{0,h} × {0,k}` are prescribed is determined by
+  the discrete second difference up to `24 τ(Δ)²` possibilities. It belongs to the **rectangle /
+  `𝒬(V)` side** of the reduction (the "six-difference rectangle" of `#5737` §2), not to the
+  violation classes. Ported inline (275 lines, with attribution) together with its support
+  lemmas `signedDivisors*`, `cubic_eval_eq`, `cubic_depress`, `triple_newton_poly_eq`.
+* **`mahler_affine_sixth_energy_bound`** — for a cubic `P` and `ε > 0` there is `C > 0` such that
+  for every `A ⊆ {1,…,M}` the number of pairs `(z,z')` of triples with equal value sums
+  `Σ P(z_j) = Σ P(z'_j)` and a common affine-permutation triple is at most `C M^ε |A|³`.
+  Ported as the standalone file `MahlerAffineMass.lean` (1387 lines), which also carries
+  `mahlerF*`, `mahler_affine_{pair_fiber,family_mass,perm_mass}_bound`, `divisor_bound`,
+  `cubic_pair_sum_fiber_bound` and `mahler_affine_S_at_card_le`.
+
+**Scope statement (important).** `mahler_affine_sixth_energy_bound` has the magnitude
+`C M^ε N³` that the `F4` row of the `D8` reduction asks for ("two-parameter sixth moment
+`O(M^η N³)` times the trivial `N²`"), but it constrains a *different set*: equal **value sums** of
+triples with a shared affine shape, whereas the `F4` violation is
+`|Σx − Σy| ≤ 2` on **linear sums** of quadruples. The magnitude matches; the set correspondence is
+**not established**, so this port does not discharge `N5Bound (fun A => violF4 A P)`. Recording
+this explicitly supersedes an earlier over-strong claim in this file.
+
+The same caveat applies to the rectangle side: `cubic_triple_rectangle_fiber_bound` gives the
+per-fibre count behind the six-difference rectangle, but the passage from that count to
+`RectangleBound`'s `E₄ ≤ C(L²N⁴𝒬(V)^{1/3} + LN^{17/3})` has not been carried out.
 
 Their excluded models (Round 31: `x³ mod L` spread with all sixteen strips distinct but
 `C₄^distinct = 0`; Round 32: even global injectivity of `x³ mod L²` with `r_{L²}(c) ≤ 1` gives
