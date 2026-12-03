@@ -168,9 +168,15 @@ sSum_cube_le, sum_sSum_le, sum_sSum_pow_four_le, sSum_cube_le_rSum
                                                -- (Σ S²)³ ≤ (Σ S)² N⁴ Σ R
 ```
 
-What remains for the boxed integer statement `(Σ S²)³ ≤ L⁶N¹²𝒬 + 2L³N¹⁷` is reindexing
-bookkeeping (the degenerate bound `2L³N⁵` and the `t`-sum ↔ five-tuple identification), not new
-mathematics.
+**The boxed integer statement is closed as well:**
+
+```
+sSum_cube_le_six : (Σ_t S_t²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷
+```
+
+assembled from the two diagonal bounds `degX_le`/`degY_le` (each `≤ L³N⁴(N−1)`, via
+`W²(W')² ≤ L³W` and `Σ_t W_t(x,y) ≤ N(N−1)`), the reindexing `sum_rSum_eq_rSum5All`, and the
+synthesis `sSum_cube_le_rSum`. The full chain of the reconstruction is therefore machine-checked.
 
 Note that this chain still does **not** prove the cut: the additive term satisfies
 `L·N^{17/3} ≥ N^{17/3} > N⁵`, so it cannot deliver `E₄ ≪ M^εN⁵`. That is the `D8` barrier of §3.2.

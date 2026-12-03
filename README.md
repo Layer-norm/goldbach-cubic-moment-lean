@@ -116,12 +116,27 @@ the historical manuscript"). Its integer-power skeleton is now machine-checked:
 | `sum_sSum_pow_four_le` | `Σ_t S_t⁴ ≤ N⁴ Σ_t R_t` |
 | **`sSum_cube_le_rSum`** | **`(Σ S²)³ ≤ (Σ S)² · N⁴ · Σ_t R_t`** |
 
-Still missing to close the integer statement `(Σ S²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷`:
+**The chain is closed.** The integer form of the reconstruction's §6,
 
-1. the degenerate bound `Σ R_t^{x=x'} + Σ R_t^{y=y'} ≤ 2 L³ N⁵` (`W²(W')² ≤ L³W` plus
-   `Σ_t W_t(x,y) ≤ N(N−1)`);
-2. the reindexing identifying the `t`-indexed sum `Σ_t R_t` with the five-tuple sum `rSum5All`;
-3. the final arithmetic assembly.
+```
+(Σ_t S_t²)³ ≤ L⁶ N¹² 𝒬(V) + 2 L³ N¹⁷ ,
+```
 
-All three are reindexing bookkeeping, not new mathematics. Corrections welcome — especially on the
-`𝒬(V)`-versus-`L_F³/r` reading of the effective rectangle count.
+is `sSum_cube_le_six`. Adding the last three pieces:
+
+| Declaration | Statement |
+|---|---|
+| `prod5N_diag`, `prod5N_diag_le` | on `x = x'` the corner product collapses to `W(x,y)²W(x,y')² ≤ L³W(x,y)` |
+| `prod5N_diagY`, `prod5N_diagY_le` | the `y = y'` analogue |
+| `diagBox`, `sum_diag_reindex`, `diagBox_sum_eq` | reindexing the diagonal class onto `(a,b,c,t)` (a `sum_bij`) |
+| `sum_diag_le`, `sum_diagY_le` | `Σ_{diagonal} W ≤ N³·N(N−1)` |
+| `degX_le`, `degY_le` | each degenerate class is `≤ L³N⁴(N−1)` |
+| **`rSum5All_le`** | **`Σ_t R_t ≤ L⁶𝒬(V) + 2L³N⁴(N−1)`** (the reconstruction's (2)+(3)) |
+| `rSum5All_le'` | the simplified `Σ_t R_t ≤ L⁶𝒬(V) + 2L³N⁵` |
+| `rSum_eq_eBox`, **`sum_rSum_eq_rSum5All`** | the `t`-indexed sum equals the five-tuple sum |
+| **`sSum_cube_le_six`** | **`(Σ S²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷`** |
+
+Hence `E_* = Σ_t S_t² ≪ L²N⁴𝒬(V)^{1/3} + 2^{1/3}LN^{17/3}`, with no Hölder API.
+
+Corrections welcome — especially on the `𝒬(V)`-versus-`L_F³/r` reading of the effective rectangle
+count.

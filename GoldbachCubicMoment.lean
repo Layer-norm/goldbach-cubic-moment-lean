@@ -4601,6 +4601,405 @@ theorem sSum_cube_le_rSum (A : Finset ℤ) (T : Finset ℤ) :
         refine mul_le_mul_of_nonneg_left h2 ?_
         positivity
 
+/-- On the `x = x'` diagonal the corner product collapses to `W(x,y)² W(x,y')²`. -/
+theorem prod5N_diag (A : Finset ℤ) {p : (Fin 4 → ℤ) × ℤ} (h : p.1 0 = p.1 2) :
+    prod5N A p = wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 0) (p.1 1)
+      * wgt A p.2 (p.1 0) (p.1 3) * wgt A p.2 (p.1 0) (p.1 3) := by
+  unfold prod5N
+  rw [h]
+
+/-- On the diagonal the corner product is at most `L³` times a single entry. -/
+theorem prod5N_diag_le (A : Finset ℤ) {p : (Fin 4 → ℤ) × ℤ} (h : p.1 0 = p.1 2) :
+    prod5N A p ≤ (chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1) := by
+  have hw : wgt A p.2 (p.1 0) (p.1 1) ≤ chordMax A := wgt_le_chordMax A _ _ _
+  have hw' : wgt A p.2 (p.1 0) (p.1 3) ≤ chordMax A := wgt_le_chordMax A _ _ _
+  rw [prod5N_diag A h]
+  calc wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 0) (p.1 1)
+        * wgt A p.2 (p.1 0) (p.1 3) * wgt A p.2 (p.1 0) (p.1 3)
+      = (wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 0) (p.1 1))
+        * (wgt A p.2 (p.1 0) (p.1 3) * wgt A p.2 (p.1 0) (p.1 3)) := by ring
+    _ ≤ (chordMax A * wgt A p.2 (p.1 0) (p.1 1)) * (chordMax A * chordMax A) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_right _ hw) (Nat.mul_le_mul hw' hw')
+    _ = (chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1) := by ring
+
+/-- The diagonal class is at most `L³` times the sum of the first entry over the diagonal box. -/
+theorem degX_le_sum (A : Finset ℤ) (T : Finset ℤ) :
+    degX A T ≤ (chordMax A) ^ 3 * ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2),
+      wgt A p.2 (p.1 0) (p.1 1) := by
+  unfold degX
+  calc ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), prod5N A p
+      ≤ ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2),
+          ((chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1)) := by
+        refine Finset.sum_le_sum (fun p hp => ?_)
+        exact prod5N_diag_le A (Finset.mem_filter.mp hp).2
+    _ = (chordMax A) ^ 3 * ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2),
+          wgt A p.2 (p.1 0) (p.1 1) := by rw [Finset.mul_sum]
+
+/-- The diagonal reindexing box `(a, b, c, t)`, standing for the endpoints `(a, b, a, c)`. -/
+def diagBox (A : Finset ℤ) (T : Finset ℤ) : Finset (((ℤ × ℤ) × ℤ) × ℤ) :=
+  (((A ×ˢ A) ×ˢ A) ×ˢ T)
+
+/-- Reindexing the diagonal class onto `(a,b,c,t)`. -/
+theorem sum_diag_reindex (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), wgt A p.2 (p.1 0) (p.1 1)
+      = ∑ q ∈ diagBox A T, wgt A q.2 q.1.1.1 q.1.1.2 := by
+  classical
+  refine Finset.sum_bij (fun p _ => (((p.1 0, p.1 1), p.1 3), p.2)) ?_ ?_ ?_ ?_
+  · intro p hp
+    obtain ⟨hpbox, -⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hpe, hpT⟩ := Finset.mem_product.mp hpbox
+    have hmem : ∀ i : Fin 4, p.1 i ∈ A := fun i => by
+      have := Fintype.mem_piFinset.mp hpe i
+      simpa using this
+    exact Finset.mem_product.mpr ⟨Finset.mem_product.mpr ⟨Finset.mem_product.mpr
+      ⟨hmem 0, hmem 1⟩, hmem 3⟩, hpT⟩
+  · intro p hp p' hp' heq
+    obtain ⟨-, hp02⟩ := Finset.mem_filter.mp hp
+    obtain ⟨-, hp'02⟩ := Finset.mem_filter.mp hp'
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨⟨⟨h0, h1⟩, h3⟩, ht⟩ := heq
+    have he : p.1 = p'.1 := by
+      funext i
+      fin_cases i
+      · exact h0
+      · exact h1
+      · exact hp02.symm.trans (h0.trans hp'02)
+      · exact h3
+    exact Prod.ext he ht
+  · intro q hq
+    obtain ⟨hqmem, hqT⟩ := Finset.mem_product.mp hq
+    obtain ⟨hqab, hqc⟩ := Finset.mem_product.mp hqmem
+    obtain ⟨ha, hb⟩ := Finset.mem_product.mp hqab
+    refine ⟨(![q.1.1.1, q.1.1.2, q.1.1.1, q.1.2], q.2), ?_, ?_⟩
+    · refine Finset.mem_filter.mpr ⟨?_, by simp⟩
+      refine Finset.mem_product.mpr ⟨?_, hqT⟩
+      refine Fintype.mem_piFinset.mpr ?_
+      intro i
+      fin_cases i
+      · simpa using ha
+      · simpa using hb
+      · simpa using ha
+      · simpa using hqc
+    · simp
+  · intro p _
+    rfl
+
+/-- The reindexed diagonal sum, unfolded into four nested sums. -/
+theorem diagBox_sum_eq (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ q ∈ diagBox A T, wgt A q.2 q.1.1.1 q.1.1.2
+      = ∑ a ∈ A, ∑ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b := by
+  unfold diagBox
+  rw [Finset.sum_product, Finset.sum_product, Finset.sum_product]
+
+/-- **Diagonal sum bound**: `Σ_{diag} W ≤ N³ · N(N−1)`. -/
+theorem sum_diag_le (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), wgt A p.2 (p.1 0) (p.1 1)
+      ≤ A.card ^ 3 * (A.card * (A.card - 1)) := by
+  rw [sum_diag_reindex, diagBox_sum_eq]
+  have hinner : ∀ a ∈ A, ∀ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b
+      = A.card * ∑ t ∈ T, wgt A t a b := by
+    intro a _ b _
+    rw [Finset.sum_const, smul_eq_mul]
+  have h2 : ∀ a ∈ A, ∀ b ∈ A, A.card * ∑ t ∈ T, wgt A t a b
+      ≤ A.card * (A.card * (A.card - 1)) := by
+    intro a _ b _
+    exact Nat.mul_le_mul_left _ (sum_wgt_le A T a b)
+  calc ∑ a ∈ A, ∑ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b
+      = ∑ a ∈ A, ∑ b ∈ A, A.card * ∑ t ∈ T, wgt A t a b := by
+        refine Finset.sum_congr rfl (fun a ha => Finset.sum_congr rfl (fun b hb => hinner a ha b hb))
+    _ ≤ ∑ a ∈ A, ∑ b ∈ A, A.card * (A.card * (A.card - 1)) := by
+        refine Finset.sum_le_sum (fun a ha => Finset.sum_le_sum (fun b hb => h2 a ha b hb))
+    _ = A.card ^ 2 * (A.card * (A.card * (A.card - 1))) := by
+        rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+        ring
+    _ = A.card ^ 3 * (A.card * (A.card - 1)) := by ring
+
+/-- The `x = x'` degenerate class is `≤ L³ N³ (N(N−1))`. -/
+theorem degX_le (A : Finset ℤ) (T : Finset ℤ) :
+    degX A T ≤ (chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1))) :=
+  calc degX A T ≤ (chordMax A) ^ 3
+        * ∑ p ∈ (box5N A T).filter (fun p => p.1 0 = p.1 2), wgt A p.2 (p.1 0) (p.1 1) :=
+        degX_le_sum A T
+    _ ≤ (chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1))) :=
+        Nat.mul_le_mul_left _ (sum_diag_le A T)
+
+/-- On the `y = y'` diagonal the corner product collapses to `W(x,y)² W(x',y)²`. -/
+theorem prod5N_diagY (A : Finset ℤ) {p : (Fin 4 → ℤ) × ℤ} (h : p.1 1 = p.1 3) :
+    prod5N A p = wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1)
+      * wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1) := by
+  unfold prod5N
+  rw [h]
+
+/-- On the `y = y'` diagonal the corner product is at most `L³` times a single entry. -/
+theorem prod5N_diagY_le (A : Finset ℤ) {p : (Fin 4 → ℤ) × ℤ} (h : p.1 1 = p.1 3) :
+    prod5N A p ≤ (chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1) := by
+  have hw : wgt A p.2 (p.1 0) (p.1 1) ≤ chordMax A := wgt_le_chordMax A _ _ _
+  have hw' : wgt A p.2 (p.1 2) (p.1 1) ≤ chordMax A := wgt_le_chordMax A _ _ _
+  rw [prod5N_diagY A h]
+  calc wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1)
+        * wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1)
+      = (wgt A p.2 (p.1 0) (p.1 1) * wgt A p.2 (p.1 0) (p.1 1))
+        * (wgt A p.2 (p.1 2) (p.1 1) * wgt A p.2 (p.1 2) (p.1 1)) := by ring
+    _ ≤ (chordMax A * wgt A p.2 (p.1 0) (p.1 1)) * (chordMax A * chordMax A) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_right _ hw) (Nat.mul_le_mul hw' hw')
+    _ = (chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1) := by ring
+
+/-- The `y = y'` class is at most `L³` times the sum of the first entry. -/
+theorem degY_le_sum (A : Finset ℤ) (T : Finset ℤ) :
+    degY A T ≤ (chordMax A) ^ 3 * ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3),
+      wgt A p.2 (p.1 0) (p.1 1) := by
+  unfold degY
+  calc ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), prod5N A p
+      ≤ ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3),
+          ((chordMax A) ^ 3 * wgt A p.2 (p.1 0) (p.1 1)) := by
+        refine Finset.sum_le_sum (fun p hp => ?_)
+        exact prod5N_diagY_le A (Finset.mem_filter.mp hp).2
+    _ = (chordMax A) ^ 3 * ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3),
+          wgt A p.2 (p.1 0) (p.1 1) := by rw [Finset.mul_sum]
+
+/-- The `y`-diagonal reindexing box `(a, b, d, t)`, standing for the endpoints `(a, b, d, b)`. -/
+def diagBoxY (A : Finset ℤ) (T : Finset ℤ) : Finset (((ℤ × ℤ) × ℤ) × ℤ) :=
+  (((A ×ˢ A) ×ˢ A) ×ˢ T)
+
+/-- Reindexing the `y`-diagonal class onto `(a,b,d,t)`. -/
+theorem sum_diagY_reindex (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), wgt A p.2 (p.1 0) (p.1 1)
+      = ∑ q ∈ diagBoxY A T, wgt A q.2 q.1.1.1 q.1.1.2 := by
+  classical
+  refine Finset.sum_bij (fun p _ => (((p.1 0, p.1 1), p.1 2), p.2)) ?_ ?_ ?_ ?_
+  · intro p hp
+    obtain ⟨hpbox, -⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hpe, hpT⟩ := Finset.mem_product.mp hpbox
+    have hmem : ∀ i : Fin 4, p.1 i ∈ A := fun i => by
+      have := Fintype.mem_piFinset.mp hpe i
+      simpa using this
+    exact Finset.mem_product.mpr ⟨Finset.mem_product.mpr ⟨Finset.mem_product.mpr
+      ⟨hmem 0, hmem 1⟩, hmem 2⟩, hpT⟩
+  · intro p hp p' hp' heq
+    obtain ⟨-, hp13⟩ := Finset.mem_filter.mp hp
+    obtain ⟨-, hp'13⟩ := Finset.mem_filter.mp hp'
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨⟨⟨h0, h1⟩, h2⟩, ht⟩ := heq
+    have he : p.1 = p'.1 := by
+      funext i
+      fin_cases i
+      · exact h0
+      · exact h1
+      · exact h2
+      · exact hp13.symm.trans (h1.trans hp'13)
+    exact Prod.ext he ht
+  · intro q hq
+    obtain ⟨hqmem, hqT⟩ := Finset.mem_product.mp hq
+    obtain ⟨hqab, hqc⟩ := Finset.mem_product.mp hqmem
+    obtain ⟨ha, hb⟩ := Finset.mem_product.mp hqab
+    refine ⟨(![q.1.1.1, q.1.1.2, q.1.2, q.1.1.2], q.2), ?_, ?_⟩
+    · refine Finset.mem_filter.mpr ⟨?_, by simp⟩
+      refine Finset.mem_product.mpr ⟨?_, hqT⟩
+      refine Fintype.mem_piFinset.mpr ?_
+      intro i
+      fin_cases i
+      · simpa using ha
+      · simpa using hb
+      · simpa using hqc
+      · simpa using hb
+    · simp
+  · intro p _
+    rfl
+
+/-- The reindexed `y`-diagonal sum, unfolded. -/
+theorem diagBoxY_sum_eq (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ q ∈ diagBoxY A T, wgt A q.2 q.1.1.1 q.1.1.2
+      = ∑ a ∈ A, ∑ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b := by
+  unfold diagBoxY
+  rw [Finset.sum_product, Finset.sum_product, Finset.sum_product]
+
+/-- **`y`-diagonal sum bound**: `Σ_{diagY} W ≤ N³ · N(N−1)`. -/
+theorem sum_diagY_le (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), wgt A p.2 (p.1 0) (p.1 1)
+      ≤ A.card ^ 3 * (A.card * (A.card - 1)) := by
+  rw [sum_diagY_reindex, diagBoxY_sum_eq]
+  have hinner : ∀ a ∈ A, ∀ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b
+      = A.card * ∑ t ∈ T, wgt A t a b := by
+    intro a _ b _
+    rw [Finset.sum_const, smul_eq_mul]
+  have h2 : ∀ a ∈ A, ∀ b ∈ A, A.card * ∑ t ∈ T, wgt A t a b
+      ≤ A.card * (A.card * (A.card - 1)) := by
+    intro a _ b _
+    exact Nat.mul_le_mul_left _ (sum_wgt_le A T a b)
+  calc ∑ a ∈ A, ∑ b ∈ A, ∑ c ∈ A, ∑ t ∈ T, wgt A t a b
+      = ∑ a ∈ A, ∑ b ∈ A, A.card * ∑ t ∈ T, wgt A t a b := by
+        refine Finset.sum_congr rfl (fun a ha => Finset.sum_congr rfl (fun b hb => hinner a ha b hb))
+    _ ≤ ∑ a ∈ A, ∑ b ∈ A, A.card * (A.card * (A.card - 1)) := by
+        refine Finset.sum_le_sum (fun a ha => Finset.sum_le_sum (fun b hb => h2 a ha b hb))
+    _ = A.card ^ 2 * (A.card * (A.card * (A.card - 1))) := by
+        rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+        ring
+    _ = A.card ^ 3 * (A.card * (A.card - 1)) := by ring
+
+/-- The `y = y'` degenerate class is `≤ L³ N³ (N(N−1))`. -/
+theorem degY_le (A : Finset ℤ) (T : Finset ℤ) :
+    degY A T ≤ (chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1))) :=
+  calc degY A T ≤ (chordMax A) ^ 3
+        * ∑ p ∈ (box5N A T).filter (fun p => p.1 1 = p.1 3), wgt A p.2 (p.1 0) (p.1 1) :=
+        degY_le_sum A T
+    _ ≤ (chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1))) :=
+        Nat.mul_le_mul_left _ (sum_diagY_le A T)
+
+/-- **Block 2 complete** (`#5737` §4a): the full rectangle sum is at most `L⁶ 𝒬(V) + 2L³N⁴(N−1)`. -/
+theorem rSum5All_le (A : Finset ℤ) (T : Finset ℤ) :
+    rSum5All A T
+      ≤ (chordMax A) ^ 6 * rectCount (cubeDiffs A)
+        + 2 * ((chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1)))) := by
+  have h1 := rSum5All_le_split A T
+  have h2 := rSum5N_le_rectCount A T
+  have h3 := degX_le A T
+  have h4 := degY_le A T
+  omega
+
+/-- The same bound with the degenerate term simplified to `2L³N⁵`. -/
+theorem rSum5All_le' (A : Finset ℤ) (T : Finset ℤ) :
+    rSum5All A T
+      ≤ (chordMax A) ^ 6 * rectCount (cubeDiffs A) + 2 * ((chordMax A) ^ 3 * A.card ^ 5) := by
+  have h := rSum5All_le A T
+  have hle : A.card ^ 3 * (A.card * (A.card - 1)) ≤ A.card ^ 5 := by
+    have h1 : A.card * (A.card - 1) ≤ A.card * A.card := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+    calc A.card ^ 3 * (A.card * (A.card - 1)) ≤ A.card ^ 3 * (A.card * A.card) :=
+          Nat.mul_le_mul_left _ h1
+      _ = A.card ^ 5 := by ring
+  have h3 : (chordMax A) ^ 3 * (A.card ^ 3 * (A.card * (A.card - 1)))
+      ≤ (chordMax A) ^ 3 * A.card ^ 5 := Nat.mul_le_mul_left _ hle
+  omega
+
+/-! #### The final reindexing: `rSum` versus the five-tuple sum -/
+
+/-- `rSum` as a sum over the endpoint box. -/
+theorem rSum_eq_eBox (A : Finset ℤ) (t : ℤ) :
+    rSum A t = ∑ e ∈ eBox A, prod5N A (e, t) := by
+  classical
+  have hL : rSum A t = ∑ r ∈ ((A ×ˢ A) ×ˢ (A ×ˢ A)),
+      (wgt A t r.2.1 r.1.1 * wgt A t r.2.2 r.1.1 * wgt A t r.2.1 r.1.2
+        * wgt A t r.2.2 r.1.2) := by
+    unfold rSum
+    calc ∑ y ∈ A, ∑ y' ∈ A, ∑ x ∈ A, ∑ x' ∈ A,
+          (wgt A t x y * wgt A t x' y * wgt A t x y' * wgt A t x' y')
+        = ∑ p ∈ A ×ˢ A, ∑ x ∈ A, ∑ x' ∈ A,
+            (wgt A t x p.1 * wgt A t x' p.1 * wgt A t x p.2 * wgt A t x' p.2) :=
+          (Finset.sum_product A A (fun p : ℤ × ℤ => ∑ x ∈ A, ∑ x' ∈ A,
+            (wgt A t x p.1 * wgt A t x' p.1 * wgt A t x p.2 * wgt A t x' p.2))).symm
+      _ = ∑ p ∈ A ×ˢ A, ∑ q ∈ A ×ˢ A,
+            (wgt A t q.1 p.1 * wgt A t q.2 p.1 * wgt A t q.1 p.2 * wgt A t q.2 p.2) := by
+          refine Finset.sum_congr rfl (fun p _ => ?_)
+          exact (Finset.sum_product A A (fun q : ℤ × ℤ =>
+            (wgt A t q.1 p.1 * wgt A t q.2 p.1 * wgt A t q.1 p.2 * wgt A t q.2 p.2))).symm
+      _ = ∑ r ∈ ((A ×ˢ A) ×ˢ (A ×ˢ A)),
+            (wgt A t r.2.1 r.1.1 * wgt A t r.2.2 r.1.1 * wgt A t r.2.1 r.1.2
+              * wgt A t r.2.2 r.1.2) :=
+          (Finset.sum_product (A ×ˢ A) (A ×ˢ A) (fun r : (ℤ × ℤ) × (ℤ × ℤ) =>
+            (wgt A t r.2.1 r.1.1 * wgt A t r.2.2 r.1.1 * wgt A t r.2.1 r.1.2
+              * wgt A t r.2.2 r.1.2))).symm
+  rw [hL]
+  refine Finset.sum_bij
+    (fun (r : (ℤ × ℤ) × (ℤ × ℤ)) _ => (![r.2.1, r.1.1, r.2.2, r.1.2] : Fin 4 → ℤ)) ?_ ?_ ?_ ?_
+  · intro r hr
+    obtain ⟨hr1, hr2⟩ := Finset.mem_product.mp hr
+    obtain ⟨hy, hy'⟩ := Finset.mem_product.mp hr1
+    obtain ⟨hx, hx'⟩ := Finset.mem_product.mp hr2
+    refine Fintype.mem_piFinset.mpr ?_
+    intro i
+    fin_cases i
+    · simpa using hx
+    · simpa using hy
+    · simpa using hx'
+    · simpa using hy'
+  · intro r _ r' _ heq
+    have h0 := congrArg (fun e : Fin 4 → ℤ => e 0) heq
+    have h1 := congrArg (fun e : Fin 4 → ℤ => e 1) heq
+    have h2 := congrArg (fun e : Fin 4 → ℤ => e 2) heq
+    have h3 := congrArg (fun e : Fin 4 → ℤ => e 3) heq
+    obtain ⟨⟨r11, r12⟩, ⟨r21, r22⟩⟩ := r
+    obtain ⟨⟨s11, s12⟩, ⟨s21, s22⟩⟩ := r'
+    exact Prod.ext (Prod.ext (by simpa using h1) (by simpa using h3))
+      (Prod.ext (by simpa using h0) (by simpa using h2))
+  · intro e he
+    have hmem : ∀ i : Fin 4, e i ∈ A := fun i => by
+      have := Fintype.mem_piFinset.mp he i
+      simpa using this
+    refine ⟨((e 1, e 3), (e 0, e 2)), ?_, ?_⟩
+    · exact Finset.mem_product.mpr
+        ⟨Finset.mem_product.mpr ⟨hmem 1, hmem 3⟩, Finset.mem_product.mpr ⟨hmem 0, hmem 2⟩⟩
+    · funext i
+      fin_cases i <;> rfl
+  · intro r _
+    simp only [prod5N]
+    rfl
+
+/-- **The reindexing**: the `t`-sum of `rSum` is the five-tuple sum. -/
+theorem sum_rSum_eq_rSum5All (A : Finset ℤ) (T : Finset ℤ) :
+    ∑ t ∈ T, rSum A t = rSum5All A T := by
+  have h1 : rSum5All A T = ∑ e ∈ eBox A, ∑ t ∈ T, prod5N A (e, t) := by
+    unfold rSum5All box5N
+    exact Finset.sum_product (eBox A) T (fun p : (Fin 4 → ℤ) × ℤ => prod5N A p)
+  calc ∑ t ∈ T, rSum A t = ∑ t ∈ T, ∑ e ∈ eBox A, prod5N A (e, t) :=
+        Finset.sum_congr rfl (fun t _ => rSum_eq_eBox A t)
+    _ = ∑ e ∈ eBox A, ∑ t ∈ T, prod5N A (e, t) := Finset.sum_comm
+    _ = rSum5All A T := h1.symm
+
+/-- **The integer form of the reconstruction (§6).**
+`(Σ_t S_t²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷`, whence `E_* ≤ L²N⁴𝒬(V)^{1/3} + 2^{1/3}LN^{17/3}`
+without any use of the Hölder API. -/
+theorem sSum_cube_le_six (A : Finset ℤ) (T : Finset ℤ) :
+    (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3
+      ≤ (chordMax A : ℝ) ^ 6 * (A.card : ℝ) ^ 12 * (rectCount (cubeDiffs A) : ℝ)
+        + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 17) := by
+  have h1 := sSum_cube_le_rSum A T
+  -- the rectangle sum, cast to `ℝ`
+  have h2 : (∑ t ∈ T, (rSum A t : ℝ))
+      ≤ (chordMax A : ℝ) ^ 6 * (rectCount (cubeDiffs A) : ℝ)
+        + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 5) := by
+    have hnat := rSum5All_le' A T
+    have hcast1 : ((∑ t ∈ T, rSum A t : ℕ) : ℝ) = ∑ t ∈ T, (rSum A t : ℝ) := by
+      push_cast; ring
+    have hcast2 : ((rSum5All A T : ℕ) : ℝ)
+        = ((∑ t ∈ T, rSum A t : ℕ) : ℝ) := by rw [sum_rSum_eq_rSum5All]
+    have hcast3 : (((chordMax A) ^ 6 * rectCount (cubeDiffs A)
+        + 2 * ((chordMax A) ^ 3 * A.card ^ 5) : ℕ) : ℝ)
+        = (chordMax A : ℝ) ^ 6 * (rectCount (cubeDiffs A) : ℝ)
+          + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 5) := by
+      push_cast; ring
+    calc (∑ t ∈ T, (rSum A t : ℝ))
+        = ((rSum5All A T : ℕ) : ℝ) := by rw [← hcast1, ← hcast2]
+      _ ≤ (((chordMax A) ^ 6 * rectCount (cubeDiffs A)
+            + 2 * ((chordMax A) ^ 3 * A.card ^ 5) : ℕ) : ℝ) := by exact_mod_cast hnat
+      _ = (chordMax A : ℝ) ^ 6 * (rectCount (cubeDiffs A) : ℝ)
+            + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 5) := hcast3
+  -- the total mass bound, squared
+  have h3 : (∑ t ∈ T, (sSum A t : ℝ)) ^ 2 ≤ ((A.card : ℝ) ^ 4) ^ 2 := by
+    have hnat := sum_sSum_le A T
+    have hcast : ((∑ t ∈ T, sSum A t : ℕ) : ℝ) = ∑ t ∈ T, (sSum A t : ℝ) := by
+      push_cast; ring
+    have hle : (∑ t ∈ T, (sSum A t : ℝ)) ≤ (A.card : ℝ) ^ 4 := by
+      rw [← hcast]
+      exact_mod_cast hnat
+    have h0 : (0 : ℝ) ≤ ∑ t ∈ T, (sSum A t : ℝ) := by positivity
+    nlinarith [hle, h0]
+  -- the rectangle sum is nonnegative
+  have h4 : (0 : ℝ) ≤ ∑ t ∈ T, (rSum A t : ℝ) := by positivity
+  have h5 : (0 : ℝ) ≤ ∑ t ∈ T, (sSum A t : ℝ) := by positivity
+  have h6 : (0 : ℝ) ≤ (A.card : ℝ) ^ 4 := by positivity
+  calc (∑ t ∈ T, (sSum A t : ℝ) ^ 2) ^ 3
+      ≤ (∑ t ∈ T, (sSum A t : ℝ)) ^ 2
+          * ((A.card : ℝ) ^ 4 * ∑ t ∈ T, (rSum A t : ℝ)) := h1
+    _ ≤ ((A.card : ℝ) ^ 4) ^ 2
+          * ((A.card : ℝ) ^ 4
+            * ((chordMax A : ℝ) ^ 6 * (rectCount (cubeDiffs A) : ℝ)
+              + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 5))) := by
+        refine mul_le_mul h3 ?_ ?_ ?_
+        · refine mul_le_mul_of_nonneg_left h2 h6
+        · exact mul_nonneg h6 (by positivity)
+        · exact sq_nonneg _
+    _ = (chordMax A : ℝ) ^ 6 * (A.card : ℝ) ^ 12 * (rectCount (cubeDiffs A) : ℝ)
+          + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 17) := by ring
+
 end CubicSupport
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
