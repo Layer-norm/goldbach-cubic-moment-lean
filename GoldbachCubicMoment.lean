@@ -3628,6 +3628,111 @@ theorem D8ViolationBound_of_fine (P : Polynomial ℤ) (h : D8ViolationBoundFine 
   have hB : (0 : ℝ) ≤ (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) := by positivity
   nlinarith [e2, e3, hsplit]
 
+/-- The two half-images are disjoint when all cross-side endpoints differ. -/
+theorem image_disjoint_of_cross (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) (hc : F1cross q) :
+    Disjoint (Finset.univ.image q.1) (Finset.univ.image q.2) := by
+  refine Finset.disjoint_left.mpr ?_
+  intro a ha hb
+  obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp ha
+  obtain ⟨j, -, hji⟩ := Finset.mem_image.mp hb
+  exact hc i j hji.symm
+
+/-- **`F1` from distinctness.** Cross-side distinctness plus same-side pairwise distinctness gives
+eight distinct endpoints. -/
+theorem F1_of_distinct (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) (hc : F1cross q)
+    (h1 : ∀ i j : Fin 4, i ≠ j → q.1 i ≠ q.1 j)
+    (h2 : ∀ i j : Fin 4, i ≠ j → q.2 i ≠ q.2 j) : F1 q := by
+  have hcard1 : (Finset.univ.image q.1).card = 4 := by
+    rw [Finset.card_image_of_injOn (fun a _ b _ hab => by
+      by_contra hne
+      exact h1 a b hne hab)]
+    simp
+  have hcard2 : (Finset.univ.image q.2).card = 4 := by
+    rw [Finset.card_image_of_injOn (fun a _ b _ hab => by
+      by_contra hne
+      exact h2 a b hne hab)]
+    simp
+  unfold F1 eightEnds
+  rw [Finset.card_union_of_disjoint (image_disjoint_of_cross q hc), hcard1, hcard2]
+
+/-- A cross-side coincidence leaves at most seven distinct endpoints. -/
+theorem card_le_seven_of_cross_failure (q : (Fin 4 → ℕ) × (Fin 4 → ℕ))
+    (hc : ¬ F1cross q) : (eightEnds q).card ≤ 7 := by
+  classical
+  unfold F1cross at hc
+  push_neg at hc
+  obtain ⟨i, j, hij⟩ := hc
+  have hmem1 : q.1 i ∈ Finset.univ.image q.1 := Finset.mem_image.mpr ⟨i, Finset.mem_univ _, rfl⟩
+  have hmem2 : q.2 j ∈ Finset.univ.image q.2 := Finset.mem_image.mpr ⟨j, Finset.mem_univ _, rfl⟩
+  have hinter : (Finset.univ.image q.1 ∩ Finset.univ.image q.2).Nonempty := by
+    refine ⟨q.1 i, Finset.mem_inter.mpr ⟨hmem1, ?_⟩⟩
+    rw [hij]
+    exact hmem2
+  have hcard1 : (Finset.univ.image q.1).card ≤ 4 := by
+    calc (Finset.univ.image q.1).card ≤ (Finset.univ : Finset (Fin 4)).card := Finset.card_image_le
+      _ = 4 := by simp
+  have hcard2 : (Finset.univ.image q.2).card ≤ 4 := by
+    calc (Finset.univ.image q.2).card ≤ (Finset.univ : Finset (Fin 4)).card := Finset.card_image_le
+      _ = 4 := by simp
+  have hinter1 : 1 ≤ (Finset.univ.image q.1 ∩ Finset.univ.image q.2).card :=
+    Finset.card_pos.mpr hinter
+  have hsum := Finset.card_union_add_card_inter (Finset.univ.image q.1) (Finset.univ.image q.2)
+  unfold eightEnds
+  omega
+
+/-- A coincidence *inside* the first quadruple collapses its image to at most three points. -/
+theorem card_image_le_three_left (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) {i j : Fin 4} (hij : i ≠ j)
+    (hval : q.1 i = q.1 j) : (Finset.univ.image q.1).card ≤ 3 := by
+  classical
+  have himg : (Finset.univ.image q.1) = (Finset.univ.erase i).image q.1 := by
+    refine Finset.Subset.antisymm ?_ (Finset.image_subset_iff.mpr (fun k _ => by simp))
+    intro x hx
+    obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hx
+    by_cases hk : k = i
+    · subst hk
+      exact Finset.mem_image.mpr ⟨j, Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ _⟩, hval.symm⟩
+    · exact Finset.mem_image.mpr ⟨k, Finset.mem_erase.mpr ⟨hk, Finset.mem_univ _⟩, rfl⟩
+  rw [himg]
+  calc ((Finset.univ.erase i).image q.1).card ≤ (Finset.univ.erase i).card := Finset.card_image_le
+    _ = 3 := by simp
+
+/-- A coincidence inside the first quadruple leaves at most seven distinct endpoints. -/
+theorem card_le_seven_of_same_side_left (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) {i j : Fin 4}
+    (hij : i ≠ j) (hval : q.1 i = q.1 j) : (eightEnds q).card ≤ 7 := by
+  have h1 : (Finset.univ.image q.1).card ≤ 3 := card_image_le_three_left q hij hval
+  have h2 : (Finset.univ.image q.2).card ≤ 4 := by
+    calc (Finset.univ.image q.2).card ≤ (Finset.univ : Finset (Fin 4)).card := Finset.card_image_le
+      _ = 4 := by simp
+  have hsum := Finset.card_union_add_card_inter (Finset.univ.image q.1) (Finset.univ.image q.2)
+  have h0 : 0 ≤ (Finset.univ.image q.1 ∩ Finset.univ.image q.2).card := Nat.zero_le _
+  unfold eightEnds
+  omega
+
+/-- A coincidence inside the second quadruple leaves at most seven distinct endpoints. -/
+theorem card_le_seven_of_same_side_right (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) {i j : Fin 4}
+    (hij : i ≠ j) (hval : q.2 i = q.2 j) : (eightEnds q).card ≤ 7 := by
+  classical
+  have himg : (Finset.univ.image q.2).card ≤ 3 := by
+    have hsub : (Finset.univ.image q.2) = (Finset.univ.erase i).image q.2 := by
+      refine Finset.Subset.antisymm ?_ (Finset.image_subset_iff.mpr (fun k _ => by simp))
+      intro x hx
+      obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hx
+      by_cases hk : k = i
+      · subst hk
+        exact Finset.mem_image.mpr ⟨j, Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ _⟩,
+          hval.symm⟩
+      · exact Finset.mem_image.mpr ⟨k, Finset.mem_erase.mpr ⟨hk, Finset.mem_univ _⟩, rfl⟩
+    rw [hsub]
+    calc ((Finset.univ.erase i).image q.2).card ≤ (Finset.univ.erase i).card := Finset.card_image_le
+      _ = 3 := by simp
+  have h1 : (Finset.univ.image q.1).card ≤ 4 := by
+    calc (Finset.univ.image q.1).card ≤ (Finset.univ : Finset (Fin 4)).card := Finset.card_image_le
+      _ = 4 := by simp
+  have hsum := Finset.card_union_add_card_inter (Finset.univ.image q.1) (Finset.univ.image q.2)
+  have h0 : 0 ≤ (Finset.univ.image q.1 ∩ Finset.univ.image q.2).card := Nat.zero_le _
+  unfold eightEnds
+  omega
+
 end D8
 
 /-- The second moment `E₂ = #{(x₁,x₂,y₁,y₂) ∈ A⁴ : x₁³+x₂³ = y₁³+y₂³}` (i.e. `∫|S|⁴`). -/

@@ -1,4 +1,4 @@
-# goldbach-cubic-moment-lean
+﻿# goldbach-cubic-moment-lean
 
 Lean 4 + Mathlib formalisation of reusable infrastructure for the **cubic eighth-moment**
 problem (Weyl sums of a cubic polynomial and the 8-tuple collision count), extracted from a
@@ -14,39 +14,40 @@ no `sorry`, no `native_decide`, no extra axioms.
 
 ## Contents
 
-Single module: [`GoldbachCubicMoment.lean`](GoldbachCubicMoment.lean).
+Two documents:
+* [GoldbachCubicMoment.lean](GoldbachCubicMoment.lean) — the verified module;
+* [D8-EQUIVALENCE.md](D8-EQUIVALENCE.md) — what the cut is equivalent to, what is proved, what is open.
 
-### `DivisorBound` — divisor growth
-* `tau_le_rpow` and friends: for every `δ > 0` there is `C` with `τ(n) ≤ C · n^δ`.
+### `DivisorBound` 鈥?divisor growth
+* `tau_le_rpow` and friends: for every `未 > 0` there is `C` with `蟿(n) 鈮?C 路 n^未`.
   Unconditional, no limits: the constant is produced by induction over prime powers.
 
-### `DivisorBound.R2` — sums of two squares
-* `r₂(R) ≤ 4τ(|R|) + 4` for the number of representations of `R` as a sum of two squares,
+### `DivisorBound.R2` 鈥?sums of two squares
+* `r鈧?R) 鈮?4蟿(|R|) + 4` for the number of representations of `R` as a sum of two squares,
   proved through `Prime.dvd_or_dvd` and union bounds (`Finset.card_biUnion_le_card_mul`) rather
   than the Gaussian-integer UFD; classifies by whether the odd part is `1 mod 4`.
-* `sum_r2pair_eq`, `sumSq_moment_le`: `Σ_m r₂(m) = N²` and `Σ_m r₂(m)² ≤ L₂ N²`.
+* `sum_r2pair_eq`, `sumSq_moment_le`: `危_m r鈧?m) = N虏` and `危_m r鈧?m)虏 鈮?L鈧?N虏`.
 
-### `DivisorBound.CubicSupport` — the cubic layers
-* **Layer A** — `quad_eq`, `fiber_le_two`, `cube_sum_factor`.
-* **Layer B** — theta series, Parseval, and the symmetric invariants
-  `4Q = S² + U² + V² + W²`, `16T = S³ + 3S(U²+V²+W²) + 6UVW`.
-* **Layer C** — the Hadamard identities, the 2-vs-2 defect factorisation
-  `𝒟 = h⁴ + 3k² − 4hl = 3(2h x₁ − h² − k)(2h x₂ − h² − k)`, the triple-powsum polynomial,
+### `DivisorBound.CubicSupport` 鈥?the cubic layers
+* **Layer A** 鈥?`quad_eq`, `fiber_le_two`, `cube_sum_factor`.
+* **Layer B** 鈥?theta series, Parseval, and the symmetric invariants
+  `4Q = S虏 + U虏 + V虏 + W虏`, `16T = S鲁 + 3S(U虏+V虏+W虏) + 6UVW`.
+* **Layer C** 鈥?the Hadamard identities, the 2-vs-2 defect factorisation
+  `饾挓 = h鈦?+ 3k虏 鈭?4hl = 3(2h x鈧?鈭?h虏 鈭?k)(2h x鈧?鈭?h虏 鈭?k)`, the triple-powsum polynomial,
   and the fibre bounds
-  * `fourth_fibre_card_le : fibre.card ≤ 12 (τ(|8T − 6SQ + S³|) + τ(|4Q − S²|) + 1)`,
-  * hence `R₄(S,Q,T) ≤ 12 max τ` and `R₄ ≪_ε M^ε`.
-* **Moment identities** —
-  `E8_eq_collisions`, `E4_eq_sum_r4 : E₄ = Σ_v r₄(v)²`,
-  `sum_sq_sq_le : (Σ a²)² ≤ (Σ a)(Σ a³)`, `E4_sq_le : E₄² ≤ |A|⁴ Σ_v r₄(v)³`,
-  `sum_r4_cube_eq : Σ_v r₄(v)³ = #{(x,y,z) : Σx³ = Σy³ = Σz³}`.
-* **6-difference rectangles** (`#5737` §2/§4) — `cubeDiffs`, `rectSet`, `rectCount` (`𝒬(V)`),
+  * `fourth_fibre_card_le : fibre.card 鈮?12 (蟿(|8T 鈭?6SQ + S鲁|) + 蟿(|4Q 鈭?S虏|) + 1)`,
+  * hence `R鈧?S,Q,T) 鈮?12 max 蟿` and `R鈧?鈮猒蔚 M^蔚`.
+* **Moment identities** 鈥?  `E8_eq_collisions`, `E4_eq_sum_r4 : E鈧?= 危_v r鈧?v)虏`,
+  `sum_sq_sq_le : (危 a虏)虏 鈮?(危 a)(危 a鲁)`, `E4_sq_le : E鈧劼?鈮?|A|鈦?危_v r鈧?v)鲁`,
+  `sum_r4_cube_eq : 危_v r鈧?v)鲁 = #{(x,y,z) : 危x鲁 = 危y鲁 = 危z鲁}`.
+* **6-difference rectangles** (`#5737` 搂2/搂4) 鈥?`cubeDiffs`, `rectSet`, `rectCount` (`饾挰(V)`),
   `rStar` (`r_*`), `rectSum`, `rectCount_le_witness`, `witnessSet_card_le_split`,
   `rectCount_le_rectSum`, `rStar_le_tau`, and the algebraic identity
-  `cubic_same_sum_identity : P(u)+P(v)−P(w)−P(z) = (3ah+2b)(u−w)(u−z)`.
-* **The `D8` reduction skeleton** — the frozen non-degeneracy conditions `F0`–`F6`,
-  `viSet ⊆ collisionSet`, `collisionSet ⊆ viSet ∪ badSet`, the split of `badSet` into six
-  violation classes, `collision_card_le_viSet_add` (`E₄ ≤ |𝒱| + C M^ε N⁵`, the conditional form
-  of CMR §4 eq (4)), and both directions of `E₄ ≪ M^εN⁵ ⟺ |𝒱| ≪ M^εN⁵` modulo the six
+  `cubic_same_sum_identity : P(u)+P(v)鈭扨(w)鈭扨(z) = (3ah+2b)(u鈭抴)(u鈭抸)`.
+* **The `D8` reduction skeleton** 鈥?the frozen non-degeneracy conditions `F0`鈥揱F6`,
+  `viSet 鈯?collisionSet`, `collisionSet 鈯?viSet 鈭?badSet`, the split of `badSet` into six
+  violation classes, `collision_card_le_viSet_add` (`E鈧?鈮?|饾挶| + C M^蔚 N鈦礰, the conditional form
+  of CMR 搂4 eq (4)), and both directions of `E鈧?鈮?M^蔚N鈦?鉄?|饾挶| 鈮?M^蔚N鈦礰 modulo the six
   violation bounds.
 
 ## What is *not* here
@@ -55,13 +56,13 @@ Three analytic inputs are deliberately **not** formalised; two are recorded as e
 interfaces (`RectangleBound`, `D8ViolationBound`) so that the reduction above is
 machine-checkable and the gap is visible:
 
-1. **The rectangle-to-moment step.** The two Cauchy–Schwarz steps and the Hölder step that give
-   `E₄ ≪ L²N⁴𝒬(V)^{1/3} + L N^{17/3}` are, as far as we could determine, not written down in
-   any public source: the inequality appears only as a conclusion (`#5737` §2 and the
+1. **The rectangle-to-moment step.** The two Cauchy鈥揝chwarz steps and the H枚lder step that give
+   `E鈧?鈮?L虏N鈦答潚?V)^{1/3} + L N^{17/3}` are, as far as we could determine, not written down in
+   any public source: the inequality appears only as a conclusion (`#5737` 搂2 and the
    `goldbach-eighth-moment-notes` README table).
-2. **The six violation bounds** `#V_i ≪ M^ε N⁵` of the `D8` reduction.
-3. **`E₄ ≪ M^ε N⁵`** itself. At `M ≍ N²` this is stronger than Hughes–Wooley's
-   `M^{1+ε} N⁴ = N⁶` by a full factor of `N`.
+2. **The six violation bounds** `#V_i 鈮?M^蔚 N鈦礰 of the `D8` reduction.
+3. **`E鈧?鈮?M^蔚 N鈦礰** itself. At `M 鈮?N虏` this is stronger than Hughes鈥揥ooley's
+   `M^{1+蔚} N鈦?= N鈦禶 by a full factor of `N`.
 
 The last point matters: the `CubicMomentResearch` community release
 (`CMR_Community_Release_20261202/01_D8_Equivalence_and_Integer_Branches.md`, 2026-12-02)
@@ -83,3 +84,4 @@ Full elaboration takes roughly 30 s on a warm cache.
 ## Licence
 
 Apache 2.0 (see `LICENSE`).
+
