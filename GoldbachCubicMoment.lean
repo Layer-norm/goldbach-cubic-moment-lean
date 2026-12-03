@@ -1,0 +1,3576 @@
+import Mathlib
+
+/-!
+# Cubic moment infrastructure for the eighth-moment problem
+
+Reusable Lean 4 + Mathlib formalisation produced while working on a "cut" of the
+cubic eighth-moment claim on the Goldbach project (`goldbach.tech`), and on the
+`#5737` / `#7063` discussion threads of
+[`CGandGameEngineLearner/goldbach-proofs`](https://github.com/CGandGameEngineLearner/goldbach-proofs).
+
+Everything here is **verified by `lake env lean` against pinned Mathlib (Lean 4.36.0),
+with no `sorry`, no `native_decide`, and only the standard axioms.**
+
+## What is in here
+
+### `DivisorBound` — the divisor growth engine
+`tau_le_rpow` and friends: for every `δ > 0` there is `C` with `τ(n) ≤ C · n^δ`
+(unconditional, no limits: the constant is produced by induction over prime powers).
+
+### `DivisorBound.R2` — sums of two squares without Gaussian integers
+`r₂(R) ≤ 4τ(|R|) + 4` for the number of representations as a sum of two squares,
+via `Prime.dvd_or_dvd` and union bounds (`Finset.card_biUnion_le_card_mul`).
+
+### `DivisorBound.CubicSupport` — the cubic layers
+* layer A: `quad_eq`, `fiber_le_two`, `cube_sum_factor`;
+* layer B: theta series, Parseval, the invariants `S, U, V, W` with `4Q = S²+U²+V²+W²`
+  and `16T = S³ + 3S(U²+V²+W²) + 6UVW`;
+* layer C: the Hadamard identities, the defect factorisation
+  `𝒟 = h⁴ + 3k² − 4hl = 3(2h x₁ − h² − k)(2h x₂ − h² − k)`, and the fibre bounds
+  * `fourth_fibre_card_le : fibre.card ≤ 12 (τ(|8T−6SQ+S³|) + τ(|4Q−S²|) + 1)`,
+  * `R₄(S,Q,T) ≤ 12 max τ` layer, hence `R₄ ≪_ε M^ε`;
+* the eighth-moment identities
+  * `E8_eq_collisions : E₈ = #{(x,y) ∈ A⁴×A⁴ : Σx³ = Σy³}`,
+  * `E4_eq_sum_r4 : E₄ = Σ_v r₄(v)²`,
+  * `sum_sq_sq_le : (Σ a²)² ≤ (Σ a)(Σ a³)`,
+  * `E4_sq_le : E₄² ≤ |A|⁴ · Σ_v r₄(v)³`,
+  * `sum_r4_cube_eq : Σ_v r₄(v)³ = #{(x,y,z) : Σx³ = Σy³ = Σz³}`;
+* the 6-difference rectangle machinery of `#5737` §2/§4
+  * `cubeDiffs`, `rectSet`, `rectCount` (`𝒬(V)`), `rStar` (`r_*`), `rectSum`,
+  * `rectCount_le_witness` (witness lifting), `witnessSet_card_le_split`,
+  * `rectCount_le_rectSum`, `rStar_le_tau`,
+  * `cubic_same_sum_identity` (the identity `P(u)+P(v)−P(w)−P(z) = (3ah+2b)(u−w)(u−z)`);
+* the `D8` reduction skeleton with the frozen non-degeneracy conditions `F0`–`F6`:
+  `viSet ⊆ collisionSet`, the covering `collisionSet ⊆ viSet ∪ badSet`, the split of
+  `badSet` into the six violation classes, and `collision_card_le_viSet_add`
+  (`E₄ ≤ |𝒱| + C M^ε N⁵`, the conditional form of CMR §4 eq (4)), plus both directions of
+  `E₄ ≪ M^ε N⁵ ⟺ |𝒱| ≪ M^ε N⁵` (modulo the six violation bounds).
+
+## What is *not* here
+
+The analytic cores that are not formalised (and, for the last one, not known):
+
+1. the two Cauchy–Schwarz steps and the Hölder step that turn the triple-collision count into
+   `E₄ ≪ L²N⁴𝒬(V)^{1/3} + L N^{17/3}` (`RectangleBound` records the shape as an interface);
+2. the six violation bounds `#V_i ≪ M^ε N⁵` of the `D8` reduction (`D8ViolationBound`
+   records exactly what is missing, with CMR's per-row counting argument in the docstring);
+3. the step `E₄ ≪ M^ε N⁵` itself, which is stronger than Hughes–Wooley's `M^{1+ε}N⁴ = N⁶`
+   by a full factor of `N` at `M ≍ N²`. The `CubicMomentResearch` community release
+   (`CMR_Community_Release_20261202/01_D8_Equivalence_and_Integer_Branches.md`, 2026-12-02)
+   states that this `D8` problem **remains open**.  The frozen target of the cut we worked on
+   is exactly that statement, so it cannot be closed with the present technology.
+
+## Build
+
+```
+lake env lean GoldbachCubicMoment.lean
+```
+with Lean `v4.36.0` and the matching Mathlib revision (this file was checked at roughly
+30 s per full elaboration).
+-/
+
+namespace DivisorBound
+
+/-- `e + 1` is dominated by `C * q ^ e` for every `q > 1`. -/
+theorem exists_pow_dom {q : ℝ} (hq : 1 < q) :
+    ∃ C : ℝ, 0 < C ∧ ∀ e : ℕ, (e : ℝ) + 1 ≤ C * q ^ e := by
+  have hq0 : (0 : ℝ) < q := lt_trans zero_lt_one hq
+  obtain ⟨E, hE⟩ := exists_nat_one_div_lt (show (0 : ℝ) < q - 1 by linarith)
+  have key : ∀ e : ℕ, E ≤ e → (e : ℝ) + 2 ≤ ((e : ℝ) + 1) * q := by
+    intro e he
+    have hpos : (0 : ℝ) < (e : ℝ) + 1 := by positivity
+    have hE' : (E : ℝ) + 1 ≤ (e : ℝ) + 1 := by
+      have h : (E : ℝ) ≤ (e : ℝ) := by exact_mod_cast he
+      linarith
+    have hrec : 1 / ((e : ℝ) + 1) ≤ 1 / ((E : ℝ) + 1) :=
+      one_div_le_one_div_of_le (by positivity) hE'
+    have hle : 1 / ((e : ℝ) + 1) ≤ q - 1 := le_trans hrec hE.le
+    rw [div_le_iff₀ hpos] at hle
+    nlinarith [hle]
+  set C₀ : ℝ := ((E : ℝ) + 1) / q ^ E with hC₀
+  have hC₀pos : 0 < C₀ := by
+    rw [hC₀]
+    positivity
+  have hmain : ∀ e : ℕ, E ≤ e → (e : ℝ) + 1 ≤ C₀ * q ^ e := by
+    intro e he
+    induction e, he using Nat.le_induction with
+    | base =>
+        rw [hC₀]
+        have hqE : (0 : ℝ) < q ^ E := pow_pos hq0 E
+        rw [div_mul_cancel₀ _ hqE.ne']
+    | succ n hn ih =>
+        have h1 : (n : ℝ) + 2 ≤ ((n : ℝ) + 1) * q := key n hn
+        have h2 : ((n : ℝ) + 1) * q ≤ (C₀ * q ^ n) * q :=
+          mul_le_mul_of_nonneg_right ih hq0.le
+        have h3 : C₀ * q ^ n * q = C₀ * q ^ (n + 1) := by
+          rw [pow_succ]
+          ring
+        calc ((n + 1 : ℕ) : ℝ) + 1 = (n : ℝ) + 2 := by push_cast; ring
+          _ ≤ ((n : ℝ) + 1) * q := h1
+          _ ≤ (C₀ * q ^ n) * q := h2
+          _ = C₀ * q ^ (n + 1) := h3
+  refine ⟨C₀ + (E : ℝ) + 1, by positivity, fun e => ?_⟩
+  have hE0 : (0 : ℝ) ≤ (E : ℝ) := Nat.cast_nonneg E
+  by_cases he : E ≤ e
+  · have hb := hmain e he
+    have hmono : C₀ * q ^ e ≤ (C₀ + (E : ℝ) + 1) * q ^ e := by
+      apply mul_le_mul_of_nonneg_right _ (pow_nonneg hq0.le e)
+      linarith
+    linarith
+  · have hsmall : (e : ℝ) + 1 ≤ (E : ℝ) + 1 := by
+      have h : (e : ℝ) ≤ (E : ℝ) := by
+        exact_mod_cast Nat.le_of_lt (Nat.lt_of_not_le he)
+      linarith
+    have hq1 : (1 : ℝ) ≤ q ^ e := one_le_pow₀ hq.le
+    have hconst : (E : ℝ) + 1 ≤ (C₀ + (E : ℝ) + 1) * q ^ e := by
+      have h1 : (C₀ + (E : ℝ) + 1) * 1 ≤ (C₀ + (E : ℝ) + 1) * q ^ e :=
+        mul_le_mul_of_nonneg_left hq1 (by positivity)
+      linarith
+    linarith
+
+/-- The prime-power form: `e + 1 ≪_δ (p^δ)^e`. -/
+theorem prime_pow_dom (p : ℕ) (hp : 2 ≤ p) (δ : ℝ) (hδ : 0 < δ) :
+    ∃ C : ℝ, 0 < C ∧ ∀ e : ℕ, (e : ℝ) + 1 ≤ C * ((p : ℝ) ^ δ) ^ e := by
+  have hp1 : (1 : ℝ) < (p : ℝ) := by exact_mod_cast lt_of_lt_of_le (by norm_num) hp
+  have hq : (1 : ℝ) < (p : ℝ) ^ δ := Real.one_lt_rpow hp1 hδ
+  exact exists_pow_dom hq
+
+/-- A divisor of `p ^ e` is `p ^ k` with `k ≤ e`, so there are at most `e + 1`. -/
+lemma card_divisors_prime_pow_le {p : ℕ} (hp : p.Prime) (e : ℕ) :
+    (p ^ e).divisors.card ≤ e + 1 := by
+  have hsub : (p ^ e).divisors ⊆ (Finset.range (e + 1)).image (fun i => p ^ i) := by
+    intro d hd
+    obtain ⟨hdvd, -⟩ := Nat.mem_divisors.mp hd
+    obtain ⟨k, hk, hik⟩ := (Nat.dvd_prime_pow hp).mp hdvd
+    exact Finset.mem_image.mpr ⟨k, Finset.mem_range.mpr (Nat.lt_succ_of_le hk), hik.symm⟩
+  calc (p ^ e).divisors.card
+      ≤ ((Finset.range (e + 1)).image (fun i => p ^ i)).card := Finset.card_le_card hsub
+    _ ≤ (Finset.range (e + 1)).card := Finset.card_image_le
+    _ = e + 1 := Finset.card_range (e + 1)
+
+/-- If every prime factor `p` of `n` satisfies `2 ≤ p ^ δ`, then `τ n ≤ n ^ δ`. -/
+theorem tau_le_rpow_of_large {δ : ℝ} (hδ : 0 < δ) :
+    ∀ n : ℕ, 1 ≤ n → (∀ p : ℕ, p.Prime → p ∣ n → (2 : ℝ) ≤ (p : ℝ) ^ δ) →
+      ((n.divisors.card : ℝ) ≤ (n : ℝ) ^ δ) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro hn1 hl
+    by_cases h1 : n = 1
+    · subst h1
+      simp [Real.one_rpow]
+    · have hn0 : n ≠ 0 := by omega
+      obtain ⟨p, hp, hpdvd⟩ := Nat.exists_prime_and_dvd h1
+      set e : ℕ := n.factorization p with he
+      have he1 : 1 ≤ e := (Nat.Prime.dvd_iff_one_le_factorization hp hn0).mp hpdvd
+      have hpow : p ^ e ∣ n :=
+        (Nat.Prime.pow_dvd_iff_le_factorization hp hn0).mpr le_rfl
+      set m : ℕ := n / p ^ e with hm
+      have hnm : p ^ e * m = n := by
+        rw [hm]
+        exact Nat.mul_div_cancel' hpow
+      have hm1 : 1 ≤ m := by
+        rcases Nat.eq_zero_or_pos m with h0 | hpos
+        · rw [h0, mul_zero] at hnm
+          omega
+        · exact hpos
+      have hm_lt : m < n := by
+        have h2 : 2 ≤ p ^ e := le_trans hp.two_le (Nat.le_self_pow (by omega) p)
+        have h3 : n / p ^ e < n := Nat.div_lt_self (by omega) (by omega)
+        rw [hm]
+        exact h3
+      have hnd : ¬ p ∣ m := by
+        intro hpm
+        have h2 : p ^ (e + 1) ∣ n := by
+          have heq : p ^ (e + 1) = p ^ e * p := by rw [pow_succ]
+          rw [heq, ← hnm]
+          exact mul_dvd_mul_left (p ^ e) hpm
+        have hnot : ¬ p ^ (e + 1) ∣ n := by
+          rw [he]
+          exact Nat.pow_succ_factorization_not_dvd hn0 hp
+        exact hnot h2
+      have hcop : Nat.Coprime (p ^ e) m := by
+        have hc : Nat.Coprime p m := (Nat.Prime.coprime_iff_not_dvd hp).mpr hnd
+        simpa using hc.pow e 1
+      have hcard : n.divisors.card = (p ^ e).divisors.card * m.divisors.card := by
+        rw [← hnm]
+        exact Nat.Coprime.card_divisors_mul hcop
+      have hIH : ((m.divisors.card : ℝ)) ≤ (m : ℝ) ^ δ := by
+        refine ih m hm_lt hm1 ?_
+        intro q hq hqd
+        exact hl q hq (by rw [← hnm]; exact dvd_mul_of_dvd_right hqd (p ^ e))
+      have hA : ((p ^ e).divisors.card : ℝ) ≤ (e : ℝ) + 1 := by
+        exact_mod_cast card_divisors_prime_pow_le hp e
+      have hB : (e : ℝ) + 1 ≤ ((p : ℝ) ^ e) ^ δ := by
+        have hexp : (e : ℝ) + 1 ≤ (2 : ℝ) ^ e := by
+          have h : e + 1 ≤ 2 ^ e := Nat.succ_le_of_lt Nat.lt_two_pow_self
+          exact_mod_cast h
+        have hbase : (2 : ℝ) ≤ (p : ℝ) ^ δ := hl p hp hpdvd
+        have hL : ((p : ℝ) ^ δ) ^ e = (p : ℝ) ^ (δ * e) := by
+          rw [← Real.rpow_natCast (x := (p : ℝ) ^ δ) (n := e)]
+          exact (Real.rpow_mul (by positivity) δ (e : ℝ)).symm
+        have hR : ((p : ℝ) ^ e) ^ δ = (p : ℝ) ^ (δ * e) := by
+          rw [← Real.rpow_natCast (x := (p : ℝ)) (n := e)]
+          rw [← Real.rpow_mul (by positivity) (e : ℝ) δ, mul_comm]
+        have hstep : (2 : ℝ) ^ e ≤ ((p : ℝ) ^ e) ^ δ := by
+          rw [hR, ← hL]
+          exact pow_le_pow_left₀ (by norm_num) hbase e
+        linarith
+      calc ((n.divisors.card : ℝ))
+          = ((p ^ e).divisors.card : ℝ) * (m.divisors.card : ℝ) := by
+            rw [hcard]
+            push_cast
+            ring
+        _ ≤ ((e : ℝ) + 1) * (m : ℝ) ^ δ :=
+            mul_le_mul hA hIH (by positivity) (by positivity)
+        _ ≤ (((p : ℝ) ^ e) ^ δ) * (m : ℝ) ^ δ :=
+            mul_le_mul_of_nonneg_right hB (by positivity)
+        _ = (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by
+            rw [Real.mul_rpow (by positivity) (by positivity)]
+        _ = (n : ℝ) ^ δ := by
+            have hcast : ((p : ℝ) ^ e) * (m : ℝ) = (n : ℝ) := by
+              rw [← Nat.cast_pow, ← Nat.cast_mul, hnm]
+            rw [hcast]
+
+/-- The two groupings of `p ^ (δ * e)` agree. -/
+lemma pow_delta_pow_eq (p : ℕ) (δ : ℝ) (e : ℕ) :
+    ((p : ℝ) ^ δ) ^ e = ((p : ℝ) ^ e) ^ δ := by
+  have hp0 : (0 : ℝ) ≤ (p : ℝ) := Nat.cast_nonneg p
+  have hL : ((p : ℝ) ^ δ) ^ e = (p : ℝ) ^ (δ * e) := by
+    rw [← Real.rpow_natCast (x := (p : ℝ) ^ δ) (n := e)]
+    exact (Real.rpow_mul hp0 δ (e : ℝ)).symm
+  have hR : ((p : ℝ) ^ e) ^ δ = (p : ℝ) ^ (δ * e) := by
+    rw [← Real.rpow_natCast (x := (p : ℝ)) (n := e)]
+    rw [← Real.rpow_mul hp0 (e : ℝ) δ, mul_comm]
+  rw [hL, hR]
+
+/-- The number of "small" prime divisors of `n`, i.e. primes with `p ^ δ < 2`. -/
+noncomputable def smallCount (δ : ℝ) (n : ℕ) : ℕ :=
+  (n.primeFactors.filter (fun p : ℕ => (p : ℝ) ^ δ < 2)).card
+
+/-- Splitting off a prime power grows the small-prime count by the indicator. -/
+lemma smallCount_le_mul_prime_pow {δ : ℝ} {p e m : ℕ} (hp : p.Prime) (he : e ≠ 0)
+    (hm : m ≠ 0) (hnd : ¬ p ∣ m) :
+    smallCount δ m + (if (p : ℝ) ^ δ < 2 then 1 else 0) ≤ smallCount δ (p ^ e * m) := by
+  unfold smallCount
+  rw [Nat.primeFactors_mul (pow_ne_zero e hp.ne_zero) hm,
+      Nat.primeFactors_prime_pow he hp]
+  have hnotmem : p ∉ m.primeFactors := fun h => hnd (Nat.mem_primeFactors.mp h).2.1
+  rw [Finset.singleton_union]
+  by_cases hf : (p : ℝ) ^ δ < 2
+  · rw [if_pos hf, Finset.filter_insert, if_pos hf]
+    have hnotmem' : p ∉ Finset.filter (fun q : ℕ => (q : ℝ) ^ δ < 2) m.primeFactors :=
+      fun h => hnotmem (Finset.mem_of_mem_filter p h)
+    rw [Finset.card_insert_of_notMem hnotmem']
+  · rw [if_neg hf, Finset.filter_insert, if_neg hf, Nat.add_zero]
+
+/-- Budget form: `τ n ≤ A ^ (number of small prime divisors of n) * n ^ δ`. -/
+theorem tau_le_rpow_budget {δ : ℝ} (hδ : 0 < δ) {A : ℝ} (hA1 : 1 ≤ A)
+    (hA : ∀ e : ℕ, (e : ℝ) + 1 ≤ A * ((2 : ℝ) ^ δ) ^ e) :
+    ∀ n : ℕ, 1 ≤ n → (n.divisors.card : ℝ) ≤ A ^ smallCount δ n * (n : ℝ) ^ δ := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro hn1
+    by_cases h1 : n = 1
+    · subst h1
+      have hsc : smallCount δ 1 = 0 := by
+        unfold smallCount
+        simp
+      rw [hsc, pow_zero, one_mul]
+      have hone : ((1 : ℕ) : ℝ) ^ δ = 1 := by
+        rw [Nat.cast_one, Real.one_rpow]
+      rw [hone]
+      simp
+    · have hn0 : n ≠ 0 := by omega
+      obtain ⟨p, hp, hpdvd⟩ := Nat.exists_prime_and_dvd h1
+      set e : ℕ := n.factorization p with he
+      have he1 : 1 ≤ e := (Nat.Prime.dvd_iff_one_le_factorization hp hn0).mp hpdvd
+      have he0 : e ≠ 0 := by omega
+      have hpow : p ^ e ∣ n := (Nat.Prime.pow_dvd_iff_le_factorization hp hn0).mpr le_rfl
+      set m : ℕ := n / p ^ e with hm
+      have hnm : p ^ e * m = n := by
+        rw [hm]
+        exact Nat.mul_div_cancel' hpow
+      have hm1 : 1 ≤ m := by
+        rcases Nat.eq_zero_or_pos m with h0 | hpos
+        · rw [h0, mul_zero] at hnm
+          omega
+        · exact hpos
+      have hm_lt : m < n := by
+        have h2 : 2 ≤ p ^ e := le_trans hp.two_le (Nat.le_self_pow (by omega) p)
+        have h3 : n / p ^ e < n := Nat.div_lt_self (by omega) (by omega)
+        rw [hm]
+        exact h3
+      have hnd : ¬ p ∣ m := by
+        intro hpm
+        have h2 : p ^ (e + 1) ∣ n := by
+          have heq : p ^ (e + 1) = p ^ e * p := by rw [pow_succ]
+          rw [heq, ← hnm]
+          exact mul_dvd_mul_left (p ^ e) hpm
+        have hnot : ¬ p ^ (e + 1) ∣ n := by
+          rw [he]
+          exact Nat.pow_succ_factorization_not_dvd hn0 hp
+        exact hnot h2
+      have hm0 : m ≠ 0 := by omega
+      have hcop : Nat.Coprime (p ^ e) m := by
+        have hc : Nat.Coprime p m := (Nat.Prime.coprime_iff_not_dvd hp).mpr hnd
+        simpa using hc.pow e 1
+      have hcard : n.divisors.card = (p ^ e).divisors.card * m.divisors.card := by
+        rw [← hnm]
+        exact Nat.Coprime.card_divisors_mul hcop
+      have hIH : (m.divisors.card : ℝ) ≤ A ^ smallCount δ m * (m : ℝ) ^ δ := ih m hm_lt hm1
+      have hAe : ((p ^ e).divisors.card : ℝ) ≤ (e : ℝ) + 1 := by
+        exact_mod_cast card_divisors_prime_pow_le hp e
+      have hcnt := smallCount_le_mul_prime_pow (δ := δ) hp he0 hm0 hnd
+      have hq2 : ((2 : ℝ) ^ δ) ^ e ≤ ((p : ℝ) ^ δ) ^ e := by
+        have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast hp.two_le
+        exact pow_le_pow_left₀ (by positivity) (Real.rpow_le_rpow (by norm_num) hp2 hδ.le) e
+      have hEq : ((p : ℝ) ^ δ) ^ e = ((p : ℝ) ^ e) ^ δ := pow_delta_pow_eq p δ e
+      have hbaseA : (e : ℝ) + 1 ≤ A * ((p : ℝ) ^ e) ^ δ := by
+        calc (e : ℝ) + 1 ≤ A * ((2 : ℝ) ^ δ) ^ e := hA e
+          _ ≤ A * ((p : ℝ) ^ δ) ^ e := by
+              have hApos : (0 : ℝ) < A := lt_of_lt_of_le zero_lt_one hA1
+              exact mul_le_mul_of_nonneg_left (le_trans hq2 le_rfl) hApos.le
+          _ = A * ((p : ℝ) ^ e) ^ δ := by rw [hEq]
+      have hcast : ((p : ℝ) ^ e) * (m : ℝ) = (n : ℝ) := by
+        rw [← Nat.cast_pow, ← Nat.cast_mul, hnm]
+      have hApos : (0 : ℝ) < A := lt_of_lt_of_le zero_lt_one hA1
+      rcases lt_or_ge ((p : ℝ) ^ δ) 2 with hs | hs
+      · -- small prime: pay one `A`, gain one budget slot
+        have hcn := hcnt
+        rw [if_pos hs] at hcn
+        have hbudget : A ^ (smallCount δ m + 1) ≤ A ^ smallCount δ (p ^ e * m) :=
+          pow_le_pow_right₀ hA1 hcn
+        have hsplit : A ^ (smallCount δ m + 1) = A ^ smallCount δ m * A := pow_succ _ _
+        calc (n.divisors.card : ℝ)
+            = ((p ^ e).divisors.card : ℝ) * (m.divisors.card : ℝ) := by
+              rw [hcard]; push_cast; ring
+          _ ≤ (A * ((p : ℝ) ^ e) ^ δ) * (A ^ smallCount δ m * (m : ℝ) ^ δ) := by
+              have h1' : (0 : ℝ) ≤ A * ((p : ℝ) ^ e) ^ δ := by positivity
+              have h2' : (0 : ℝ) ≤ (m : ℝ) ^ δ := by positivity
+              exact mul_le_mul (le_trans hAe hbaseA) hIH (by positivity) h1'
+          _ = A ^ (smallCount δ m + 1) * (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by
+              rw [Real.mul_rpow (by positivity) (by positivity), hsplit]
+              ring
+          _ ≤ A ^ smallCount δ (p ^ e * m) * (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by
+              have h2' : (0 : ℝ) ≤ (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by positivity
+              exact mul_le_mul_of_nonneg_right hbudget h2'
+          _ = A ^ smallCount δ n * (n : ℝ) ^ δ := by rw [hcast, hnm]
+      · -- large prime: pay nothing, budget unchanged
+        have hs2 : (2 : ℝ) ≤ (p : ℝ) ^ δ := hs
+        have h2e : (e : ℝ) + 1 ≤ (2 : ℝ) ^ e := by
+          have h : e + 1 ≤ 2 ^ e := Nat.succ_le_of_lt Nat.lt_two_pow_self
+          exact_mod_cast h
+        have hstep2 : (2 : ℝ) ^ e ≤ ((p : ℝ) ^ e) ^ δ := by
+          rw [← hEq]
+          exact pow_le_pow_left₀ (by norm_num) hs2 e
+        have hbase1 : (e : ℝ) + 1 ≤ ((p : ℝ) ^ e) ^ δ := le_trans h2e hstep2
+        have hcn := hcnt
+        rw [if_neg (by linarith : ¬ ((p : ℝ) ^ δ < 2)), Nat.add_zero] at hcn
+        have hbudget : A ^ smallCount δ m ≤ A ^ smallCount δ (p ^ e * m) :=
+          pow_le_pow_right₀ hA1 hcn
+        calc (n.divisors.card : ℝ)
+            = ((p ^ e).divisors.card : ℝ) * (m.divisors.card : ℝ) := by
+              rw [hcard]; push_cast; ring
+          _ ≤ (((p : ℝ) ^ e) ^ δ) * (A ^ smallCount δ m * (m : ℝ) ^ δ) := by
+              have h1' : (0 : ℝ) ≤ ((p : ℝ) ^ e) ^ δ := by positivity
+              have h2' : (0 : ℝ) ≤ (m : ℝ) ^ δ := by positivity
+              exact mul_le_mul (le_trans hAe hbase1) hIH (by positivity) h1'
+          _ = A ^ smallCount δ m * (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by
+              rw [Real.mul_rpow (by positivity) (by positivity)]
+              ring
+          _ ≤ A ^ smallCount δ (p ^ e * m) * (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by
+              have h2' : (0 : ℝ) ≤ (((p : ℝ) ^ e) * (m : ℝ)) ^ δ := by positivity
+              exact mul_le_mul_of_nonneg_right hbudget h2'
+          _ = A ^ smallCount δ n * (n : ℝ) ^ δ := by rw [hcast, hnm]
+
+/-- Small primes are bounded: `p ^ δ < 2` forces `p ≤ ⌈2 ^ (1 / δ)⌉`. -/
+lemma smallPrime_le_ceil (δ : ℝ) (hδ : 0 < δ) {p : ℕ} (hp : (p : ℝ) ^ δ < 2) :
+    p ≤ ⌈(2 : ℝ) ^ (1 / δ)⌉₊ := by
+  have h1δ : (0 : ℝ) < 1 / δ := by positivity
+  have hpow : ((2 : ℝ) ^ (1 / δ)) ^ δ = 2 := by
+    rw [← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2) (1 / δ) δ]
+    have hmul : (1 / δ) * δ = 1 := by
+      field_simp
+    rw [hmul, Real.rpow_one]
+  have hlt : (p : ℝ) ^ δ < ((2 : ℝ) ^ (1 / δ)) ^ δ := by
+    rw [hpow]
+    exact hp
+  have hp_lt : (p : ℝ) < (2 : ℝ) ^ (1 / δ) :=
+    (Real.rpow_lt_rpow_iff (x := (p : ℝ)) (y := (2 : ℝ) ^ (1 / δ)) (z := δ)
+      (by positivity) (by positivity) hδ).mp hlt
+  have hle : (p : ℝ) ≤ (⌈(2 : ℝ) ^ (1 / δ)⌉₊ : ℝ) := le_trans hp_lt.le (Nat.le_ceil _)
+  exact_mod_cast hle
+
+/-- The number of small prime divisors is bounded independently of `n`. -/
+lemma smallCount_le (δ : ℝ) (hδ : 0 < δ) (n : ℕ) :
+    smallCount δ n ≤ ⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1 := by
+  unfold smallCount
+  have hsub : n.primeFactors.filter (fun p : ℕ => (p : ℝ) ^ δ < 2)
+      ⊆ Finset.range (⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1) := by
+    intro p hp
+    rw [Finset.mem_filter] at hp
+    rw [Finset.mem_range]
+    have hle := smallPrime_le_ceil δ hδ hp.2
+    omega
+  calc (n.primeFactors.filter (fun p : ℕ => (p : ℝ) ^ δ < 2)).card
+      ≤ (Finset.range (⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1)).card := Finset.card_le_card hsub
+    _ = ⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1 := Finset.card_range _
+
+/-- **Divisor growth**: for every `δ > 0` the divisor function satisfies `τ n ≪_δ n ^ δ`
+with a constant valid for all `n ≥ 1`. -/
+theorem tau_le_rpow (δ : ℝ) (hδ : 0 < δ) :
+    ∃ C : ℝ, 0 < C ∧ ∀ n : ℕ, 1 ≤ n → (n.divisors.card : ℝ) ≤ C * (n : ℝ) ^ δ := by
+  obtain ⟨A, hApos, hA⟩ :=
+    exists_pow_dom (q := (2 : ℝ) ^ δ) (Real.one_lt_rpow (by norm_num : (1 : ℝ) < 2) hδ)
+  set A' : ℝ := max A 1 with hA'def
+  have hA'1 : 1 ≤ A' := le_max_right _ _
+  have hA'pos : 0 < A' := lt_of_lt_of_le zero_lt_one hA'1
+  have hAle : A ≤ A' := le_max_left _ _
+  have hA'bound : ∀ e : ℕ, (e : ℝ) + 1 ≤ A' * ((2 : ℝ) ^ δ) ^ e := by
+    intro e
+    refine le_trans (hA e) ?_
+    exact mul_le_mul_of_nonneg_right hAle (pow_nonneg (by positivity) e)
+  refine ⟨A' ^ (⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1), by positivity, fun n hn => ?_⟩
+  have hbudget := tau_le_rpow_budget hδ hA'1 hA'bound n hn
+  have hcount := smallCount_le δ hδ n
+  have hpowle : A' ^ smallCount δ n ≤ A' ^ (⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1) :=
+    pow_le_pow_right₀ hA'1 hcount
+  calc (n.divisors.card : ℝ)
+      ≤ A' ^ smallCount δ n * (n : ℝ) ^ δ := hbudget
+    _ ≤ A' ^ (⌈(2 : ℝ) ^ (1 / δ)⌉₊ + 1) * (n : ℝ) ^ δ :=
+        mul_le_mul_of_nonneg_right hpowle (by positivity)
+
+open Zsqrtd
+
+namespace R2
+
+/-! ## The finite set of Gaussian integers of a given norm -/
+
+noncomputable def gbox (n : ℕ) : Finset GaussianInt :=
+  ((Finset.Icc (-(n : ℤ)) (n : ℤ)) ×ˢ (Finset.Icc (-(n : ℤ)) (n : ℤ))).image
+    (fun q : ℤ × ℤ => (⟨q.1, q.2⟩ : GaussianInt))
+
+noncomputable def gsol (n : ℕ) : Finset GaussianInt :=
+  (gbox n).filter (fun z => z.norm = (n : ℤ))
+
+noncomputable def f (n : ℕ) : ℕ := (gsol n).card
+
+lemma mem_gbox {n : ℕ} {z : GaussianInt} :
+    z ∈ gbox n ↔ (-(n:ℤ) ≤ z.re ∧ z.re ≤ (n:ℤ)) ∧ (-(n:ℤ) ≤ z.im ∧ z.im ≤ (n:ℤ)) := by
+  constructor
+  · intro h
+    simp only [gbox, Finset.mem_image] at h
+    obtain ⟨q, hq, rfl⟩ := h
+    rw [Finset.mem_product] at hq
+    obtain ⟨h1, h2⟩ := hq
+    rw [Finset.mem_Icc] at h1 h2
+    refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
+    · simpa using h1.1
+    · simpa using h1.2
+    · simpa using h2.1
+    · simpa using h2.2
+  · rintro ⟨⟨h1, h2⟩, h3, h4⟩
+    refine Finset.mem_image.mpr ⟨(z.re, z.im), ?_, rfl⟩
+    rw [Finset.mem_product]
+    exact ⟨by rw [Finset.mem_Icc]; exact ⟨h1, h2⟩, by rw [Finset.mem_Icc]; exact ⟨h3, h4⟩⟩
+
+lemma norm_add_sq (z : GaussianInt) : z.norm = z.re * z.re + z.im * z.im := by
+  rw [Zsqrtd.norm_def]; ring
+
+lemma abs_self_mul (k : ℤ) : |k| * |k| = k * k := by
+  rw [← pow_two, ← pow_two, sq_abs]
+
+lemma abs_le_of_sq_le {k : ℤ} {n : ℕ} (h : k * k ≤ (n : ℤ)) : |k| ≤ (n : ℤ) := by
+  have hsq : |k| * |k| ≤ (n : ℤ) := by rw [abs_self_mul]; exact h
+  have hk := abs_nonneg k
+  rcases eq_or_lt_of_le hk with h0 | h0
+  · rw [← h0]; simp
+  · have h1 : (1:ℤ) ≤ |k| := by omega
+    have h3 : |k| * 1 ≤ |k| * |k| := mul_le_mul_of_nonneg_left h1 hk
+    linarith
+
+lemma mem_gsol {n : ℕ} {z : GaussianInt} : z ∈ gsol n ↔ z.norm = (n:ℤ) := by
+  rw [gsol, Finset.mem_filter]
+  constructor
+  · rintro ⟨-, h⟩; exact h
+  · intro h
+    refine ⟨?_, h⟩
+    rw [mem_gbox]
+    have h1 : z.re * z.re + z.im * z.im = (n:ℤ) := by
+      rw [← norm_add_sq]; exact h
+    have h2 : z.re * z.re ≤ (n:ℤ) := by linarith [mul_self_nonneg z.im]
+    have h3 : z.im * z.im ≤ (n:ℤ) := by linarith [mul_self_nonneg z.re]
+    have h4 : (-(n:ℤ)) ≤ z.re ∧ z.re ≤ (n:ℤ) := abs_le.mp (abs_le_of_sq_le h2)
+    have h5 : (-(n:ℤ)) ≤ z.im ∧ z.im ≤ (n:ℤ) := abs_le.mp (abs_le_of_sq_le h3)
+    exact ⟨h4, h5⟩
+
+lemma f_zero_le : f 0 ≤ 4 := by
+  have hsub : gsol 0 ⊆ ({0} : Finset GaussianInt) := by
+    intro z hz
+    rw [mem_gsol] at hz
+    have hz0 : z = 0 := GaussianInt.norm_eq_zero.mp (by simpa using hz)
+    simp [hz0]
+  have h1 : (gsol 0).card ≤ ({0} : Finset GaussianInt).card := Finset.card_le_card hsub
+  have h2 : ({0} : Finset GaussianInt).card = 1 := by simp
+  have : f 0 ≤ 1 := by simpa [f, h2] using h1
+  omega
+
+/-! ## Small values -/
+
+lemma norm_one_cases {z : GaussianInt} (h : z.norm = 1) :
+    z = 1 ∨ z = -1 ∨ z = (⟨0,1⟩ : GaussianInt) ∨ z = (⟨0,-1⟩ : GaussianInt) := by
+  have h1 : z.re * z.re + z.im * z.im = 1 := by rw [← norm_add_sq]; exact h
+  rcases eq_or_ne z.im 0 with him | him
+  · have hre : z.re * z.re = 1 := by rw [him] at h1; simpa using h1
+    rcases mul_self_eq_one_iff.mp hre with hre' | hre'
+    · left; ext <;> simp [him, hre']
+    · right; left; ext <;> simp [him, hre']
+  · have hpos1 : (1:ℤ) ≤ z.im * z.im := by
+      have := mul_self_pos.mpr him; omega
+    have hre0 : z.re * z.re = 0 := by
+      have := mul_self_nonneg z.re; linarith
+    have hre : z.re = 0 := mul_self_eq_zero.mp hre0
+    have him1 : z.im * z.im = 1 := by rw [hre] at h1; simpa using h1
+    rcases mul_self_eq_one_iff.mp him1 with h | h
+    · right; right; left; ext <;> simp [hre, h]
+    · right; right; right; ext <;> simp [hre, h]
+
+lemma gsol_one_subset :
+    gsol 1 ⊆ ({1, -1, (⟨0,1⟩ : GaussianInt), (⟨0,-1⟩ : GaussianInt)} : Finset GaussianInt) := by
+  intro z hz
+  rw [mem_gsol] at hz
+  have h : z.norm = 1 := by simpa using hz
+  rcases norm_one_cases h with rfl | rfl | rfl | rfl <;> simp
+
+lemma f_one_le : f 1 ≤ 4 := by
+  have h1 : (gsol 1).card ≤
+      ({1, -1, (⟨0,1⟩ : GaussianInt), (⟨0,-1⟩ : GaussianInt)} : Finset GaussianInt).card :=
+    Finset.card_le_card gsol_one_subset
+  have h2 : ({1, -1, (⟨0,1⟩ : GaussianInt), (⟨0,-1⟩ : GaussianInt)} : Finset GaussianInt).card = 4 := by
+    decide
+  simpa [f, h2] using h1
+
+/-! ## Elements of prime norm are prime -/
+
+lemma irreducible_of_norm_prime {π : GaussianInt} {p : ℕ} (hp : p.Prime) (hπ : π.norm = (p:ℤ)) :
+    Irreducible π := by
+  have hp2 : (2:ℤ) ≤ (p:ℤ) := by exact_mod_cast hp.two_le
+  rw [irreducible_iff]
+  constructor
+  · intro hu
+    have h1 : IsUnit π.norm := (Zsqrtd.isUnit_iff_norm_isUnit π).mp hu
+    rw [hπ] at h1
+    rcases Int.isUnit_iff.mp h1 with h | h <;> omega
+  · intro a b hab
+    have hnorm : a.norm * b.norm = (p:ℤ) := by rw [← Zsqrtd.norm_mul, ← hab]; exact hπ
+    have hnat : a.norm.natAbs * b.norm.natAbs = p := by
+      have h2 := congrArg Int.natAbs hnorm
+      simpa [Int.natAbs_mul] using h2
+    have hdvd : a.norm.natAbs ∣ p := ⟨b.norm.natAbs, hnat.symm⟩
+    rcases hp.eq_one_or_self_of_dvd _ hdvd with h1 | h1
+    · exact Or.inl (Zsqrtd.norm_eq_one_iff.mp h1)
+    · refine Or.inr (Zsqrtd.norm_eq_one_iff.mp ?_)
+      rw [h1] at hnat
+      exact Nat.eq_of_mul_eq_mul_left (by omega : 0 < p) (by rw [mul_one]; exact hnat)
+
+lemma prime_of_norm_prime {π : GaussianInt} {p : ℕ} (hp : p.Prime) (hπ : π.norm = (p:ℤ)) :
+    Prime π :=
+  irreducible_iff_prime.mp (irreducible_of_norm_prime hp hπ)
+
+/-! ## Splitting a representation along a split prime -/
+
+lemma key_split {π : GaussianInt} {p : ℕ} (hp : p.Prime)
+    (hstar : π * star π = (p : GaussianInt)) (hnrm : π.norm = (p : ℤ)) :
+    ∀ (k m : ℕ) (z : GaussianInt), z.norm = ((p ^ k * m : ℕ) : ℤ) →
+      ∃ j : ℕ, j ≤ k ∧ ∃ w : GaussianInt, w.norm = (m : ℤ) ∧
+        z = π ^ j * (star π) ^ (k - j) * w := by
+  intro k
+  induction k with
+  | zero =>
+    intro m z hz
+    exact ⟨0, Nat.zero_le 0, z, by simpa using hz, by simp⟩
+  | succ k ih =>
+    intro m z hz
+    have hzp : z.norm = (p:ℤ) * ((p ^ k * m : ℕ) : ℤ) := by
+      rw [hz]; push_cast; rw [pow_succ]; ring
+    have hpne : (p:ℤ) ≠ 0 := by
+      have := hp.two_le; omega
+    have hpdvd : (p : GaussianInt) ∣ z * star z := by
+      refine ⟨(((p ^ k * m : ℕ) : ℤ) : GaussianInt), ?_⟩
+      calc z * star z = ((z.norm : ℤ) : GaussianInt) := (Zsqrtd.norm_eq_mul_conj z).symm
+        _ = (((p:ℤ) * ((p ^ k * m : ℕ) : ℤ) : ℤ) : GaussianInt) := by rw [hzp]
+        _ = ((p:ℤ) : GaussianInt) * (((p ^ k * m : ℕ) : ℤ) : GaussianInt) := by push_cast; ring
+    have hpidvd : π ∣ (p : GaussianInt) := ⟨star π, hstar.symm⟩
+    have hpi : π ∣ z * star z := dvd_trans hpidvd hpdvd
+    rcases (prime_of_norm_prime hp hnrm).dvd_or_dvd hpi with h | h
+    · obtain ⟨u, hu⟩ := h
+      have hunorm : u.norm = ((p ^ k * m : ℕ) : ℤ) := by
+        have h1 : z.norm = π.norm * u.norm := by rw [← Zsqrtd.norm_mul, hu]
+        rw [h1, hnrm] at hzp
+        exact mul_left_cancel₀ hpne hzp
+      obtain ⟨j, hj, w, hw, hzw⟩ := ih m u hunorm
+      refine ⟨j + 1, by omega, w, hw, ?_⟩
+      have hsub : k + 1 - (j + 1) = k - j := by omega
+      rw [hsub, hu, hzw, pow_succ]
+      ring
+    · obtain ⟨c, hc⟩ := h
+      have h2 : star π ∣ z := ⟨star c, by
+        have hh := congrArg star hc
+        simpa using hh⟩
+      obtain ⟨u, hu⟩ := h2
+      have hunorm : u.norm = ((p ^ k * m : ℕ) : ℤ) := by
+        have h1 : z.norm = (star π).norm * u.norm := by rw [← Zsqrtd.norm_mul, hu]
+        rw [h1] at hzp
+        simp only [Zsqrtd.norm_conj, hnrm] at hzp
+        exact mul_left_cancel₀ hpne hzp
+      obtain ⟨j, hj, w, hw, hzw⟩ := ih m u hunorm
+      refine ⟨j, by omega, w, hw, ?_⟩
+      have hsub : k + 1 - j = (k - j) + 1 := by omega
+      rw [hsub, hu, hzw, pow_succ]
+      ring
+
+/-! ## The counting bound at a split prime -/
+
+lemma card_split {p : ℕ} (hp : p.Prime) (h4 : Nat.mod p 4 ≠ 3) (k m : ℕ) :
+    f (p ^ k * m) ≤ (k + 1) * f m := by
+  haveI : Fact p.Prime := ⟨hp⟩
+  obtain ⟨a, b, hab⟩ := Nat.Prime.sq_add_sq (p := p) h4
+  let π : GaussianInt := ⟨(a : ℤ), (b : ℤ)⟩
+  have hnrm : π.norm = (p : ℤ) := by
+    have h2 : ((a ^ 2 + b ^ 2 : ℕ) : ℤ) = (p : ℤ) := by rw [hab]
+    push_cast at h2
+    rw [norm_add_sq]
+    simp only [π]
+    simpa [sq] using h2
+  have hstar : π * star π = (p : GaussianInt) := by
+    rw [← Zsqrtd.norm_eq_mul_conj, hnrm]
+    push_cast
+    ring
+  have hsub : gsol (p ^ k * m) ⊆
+      (Finset.range (k + 1)).biUnion
+        (fun j => (gsol m).image (fun w => π ^ j * (star π) ^ (k - j) * w)) := by
+    intro z hz
+    rw [mem_gsol] at hz
+    obtain ⟨j, hj, w, hw, hzw⟩ := key_split hp hstar hnrm k m z hz
+    rw [Finset.mem_biUnion]
+    exact ⟨j, by rw [Finset.mem_range]; omega,
+      Finset.mem_image.mpr ⟨w, by rwa [mem_gsol], hzw.symm⟩⟩
+  have h2 : ((Finset.range (k + 1)).biUnion
+      (fun j => (gsol m).image (fun w => π ^ j * (star π) ^ (k - j) * w))).card
+      ≤ (k + 1) * (gsol m).card := by
+    have h3 := Finset.card_biUnion_le_card_mul (Finset.range (k + 1))
+      (fun j => (gsol m).image (fun w => π ^ j * (star π) ^ (k - j) * w)) (gsol m).card
+      (fun j _ => Finset.card_image_le)
+    simpa [Finset.card_range] using h3
+  calc f (p ^ k * m) = (gsol (p ^ k * m)).card := rfl
+    _ ≤ ((Finset.range (k + 1)).biUnion
+          (fun j => (gsol m).image (fun w => π ^ j * (star π) ^ (k - j) * w))).card :=
+        Finset.card_le_card hsub
+    _ ≤ (k + 1) * (gsol m).card := h2
+    _ = (k + 1) * f m := rfl
+
+/-! ## The counting bound at an inert prime -/
+
+lemma inert_dvd {p : ℕ} (hp : p.Prime) (hp3 : Nat.mod p 4 = 3) {z : GaussianInt}
+    (h : (p : ℤ) ∣ z.norm) : (p : GaussianInt) ∣ z := by
+  haveI : Fact p.Prime := ⟨hp⟩
+  have hpprime : Prime (p : GaussianInt) :=
+    GaussianInt.prime_of_nat_prime_of_mod_four_eq_three p hp3
+  obtain ⟨t, ht⟩ := h
+  have hpdvd : (p : GaussianInt) ∣ z * star z := by
+    refine ⟨(t : GaussianInt), ?_⟩
+    calc z * star z = ((z.norm : ℤ) : GaussianInt) := (Zsqrtd.norm_eq_mul_conj z).symm
+      _ = (((p:ℤ) * t : ℤ) : GaussianInt) := by rw [ht]
+      _ = ((p:ℤ) : GaussianInt) * (t : GaussianInt) := by push_cast; ring
+  rcases hpprime.dvd_or_dvd hpdvd with hh | hh
+  · exact hh
+  · have h2 : star (p : GaussianInt) ∣ z := ⟨star hh.choose, by
+      simpa using congrArg star hh.choose_spec⟩
+    rwa [show star (p : GaussianInt) = (p : GaussianInt) from by simp] at h2
+
+lemma inert_step {p : ℕ} (hp : p.Prime) (hp3 : Nat.mod p 4 = 3) (c : ℕ) {z : GaussianInt}
+    (hz : z.norm = ((p ^ 2 * c : ℕ) : ℤ)) :
+    ∃ u : GaussianInt, u.norm = (c : ℤ) ∧ z = (p : GaussianInt) * u := by
+  have hp2ne : (p : ℤ) ≠ 0 := by have := hp.two_le; omega
+  have hzp : z.norm = (p : ℤ) * ((p * c : ℕ) : ℤ) := by
+    rw [hz]; push_cast; ring
+  obtain ⟨u, hu⟩ := inert_dvd hp hp3 (z := z) ⟨((p * c : ℕ) : ℤ), hzp⟩
+  refine ⟨u, ?_, hu⟩
+  have h1 : z.norm = (p : GaussianInt).norm * u.norm := by rw [← Zsqrtd.norm_mul, hu]
+  have h2 : (p : GaussianInt).norm = (p : ℤ) * (p : ℤ) := by
+    simp [Zsqrtd.norm_natCast]
+  rw [h2] at h1
+  have h3 : (p : ℤ) * (p : ℤ) * u.norm = (p : ℤ) * (p : ℤ) * (c : ℤ) := by
+    rw [← h1, hz]; push_cast; ring
+  exact mul_left_cancel₀ (mul_ne_zero hp2ne hp2ne) h3
+
+lemma card_inert {p : ℕ} (hp : p.Prime) (hp3 : Nat.mod p 4 = 3) {m : ℕ} (hm : ¬ p ∣ m) :
+    ∀ k : ℕ, f (p ^ k * m) ≤ f m := by
+  have hp2ne : (p : ℤ) ≠ 0 := by have := hp.two_le; omega
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+  rcases k with _ | _ | k
+  · exact le_of_eq (by simp only [pow_zero, one_mul])
+  · have hcard0 : (gsol (p ^ 1 * m)).card = 0 := by
+      rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+      intro z hz
+      rw [mem_gsol] at hz
+      have hz1 : z.norm = (p : ℤ) * (m : ℤ) := by
+        rw [hz]; push_cast; ring
+      obtain ⟨u, hu⟩ := inert_dvd hp hp3 (z := z) ⟨(m : ℤ), hz1⟩
+      have h1 : z.norm = (p : GaussianInt).norm * u.norm := by rw [← Zsqrtd.norm_mul, hu]
+      have h2 : (p : GaussianInt).norm = (p : ℤ) * (p : ℤ) := by simp [Zsqrtd.norm_natCast]
+      rw [h2] at h1
+      rw [hz1] at h1
+      have h3 : (m : ℤ) = (p : ℤ) * u.norm := by
+        rw [mul_assoc] at h1
+        exact mul_left_cancel₀ hp2ne h1
+      have h4 : p ∣ m := by
+        have h6 : (p : ℤ) ∣ (m : ℤ) := ⟨u.norm, h3⟩
+        exact_mod_cast h6
+      exact hm h4
+    show (gsol (p ^ 1 * m)).card ≤ f m
+    rw [hcard0]
+    exact Nat.zero_le _
+  · have hsub : gsol (p ^ (k + 2) * m) ⊆ (gsol (p ^ k * m)).image
+        (fun u => (p : GaussianInt) * u) := by
+      intro z hz
+      rw [mem_gsol] at hz
+      have hz' : z.norm = ((p ^ 2 * (p ^ k * m) : ℕ) : ℤ) := by
+        have hexp : p ^ (k + 2) * m = p ^ 2 * (p ^ k * m) := by
+          rw [show k + 2 = 2 + k by omega, pow_add]; ring
+        rw [hz, hexp]
+      obtain ⟨u, hu, hzu⟩ := inert_step hp hp3 (p ^ k * m) hz'
+      exact Finset.mem_image.mpr ⟨u, by rwa [mem_gsol], hzu.symm⟩
+    have hcard : (gsol (p ^ (k + 2) * m)).card ≤ (gsol (p ^ k * m)).card := by
+      calc (gsol (p ^ (k + 2) * m)).card
+          ≤ ((gsol (p ^ k * m)).image (fun u => (p : GaussianInt) * u)).card :=
+            Finset.card_le_card hsub
+        _ ≤ (gsol (p ^ k * m)).card := Finset.card_image_le
+    exact le_trans hcard (ih k (by omega))
+
+/-! ## The counting bound at the prime two -/
+
+lemma two_dvd {z : GaussianInt} (h : (2 : ℤ) ∣ z.norm) : (⟨1, 1⟩ : GaussianInt) ∣ z := by
+  have hπ : (⟨1, 1⟩ : GaussianInt).norm = (2 : ℤ) := by rw [norm_add_sq]; norm_num
+  have hprime : Prime (⟨1, 1⟩ : GaussianInt) := prime_of_norm_prime (by norm_num) hπ
+  have hπ2 : (⟨1, 1⟩ : GaussianInt) ∣ (2 : GaussianInt) :=
+    ⟨star (⟨1, 1⟩ : GaussianInt), by rw [← Zsqrtd.norm_eq_mul_conj, hπ]; push_cast; ring⟩
+  obtain ⟨t, ht⟩ := h
+  have hpdvd : (2 : GaussianInt) ∣ z * star z := by
+    refine ⟨(t : GaussianInt), ?_⟩
+    calc z * star z = ((z.norm : ℤ) : GaussianInt) := (Zsqrtd.norm_eq_mul_conj z).symm
+      _ = (((2:ℤ) * t : ℤ) : GaussianInt) := by rw [ht]
+      _ = ((2:ℤ) : GaussianInt) * (t : GaussianInt) := by push_cast; ring
+  have hpi : (⟨1, 1⟩ : GaussianInt) ∣ z * star z := dvd_trans hπ2 hpdvd
+  rcases hprime.dvd_or_dvd hpi with hh | hh
+  · exact hh
+  · have h2 : star (⟨1, 1⟩ : GaussianInt) ∣ z := ⟨star hh.choose, by
+      simpa using congrArg star hh.choose_spec⟩
+    have hassoc : star (⟨1, 1⟩ : GaussianInt) = (-Zsqrtd.sqrtd) * (⟨1, 1⟩ : GaussianInt) := by
+      ext <;> simp [Zsqrtd.star_mk]
+    rw [hassoc] at h2
+    obtain ⟨w, hw⟩ := h2
+    exact ⟨(-Zsqrtd.sqrtd) * w, by rw [hw]; ring⟩
+
+lemma card_two (m : ℕ) : ∀ k : ℕ, f (2 ^ k * m) ≤ f m := by
+  have hπ : (⟨1, 1⟩ : GaussianInt).norm = (2 : ℤ) := by rw [norm_add_sq]; norm_num
+  intro k
+  induction k with
+  | zero => exact le_of_eq (by simp only [pow_zero, one_mul])
+  | succ k ih =>
+    have hsub : gsol (2 ^ (k + 1) * m) ⊆ (gsol (2 ^ k * m)).image
+        (fun u => (⟨1, 1⟩ : GaussianInt) * u) := by
+      intro z hz
+      rw [mem_gsol] at hz
+      have hz' : (2 : ℤ) ∣ z.norm := by
+        rw [hz]
+        have : ((2 ^ (k + 1) * m : ℕ) : ℤ) = 2 * ((2 ^ k * m : ℕ) : ℤ) := by
+          push_cast; rw [pow_succ]; ring
+        rw [this]
+        exact dvd_mul_right 2 _
+      obtain ⟨u, hu⟩ := two_dvd hz'
+      refine Finset.mem_image.mpr ⟨u, ?_, hu.symm⟩
+      rw [mem_gsol]
+      have h1 : z.norm = (⟨1, 1⟩ : GaussianInt).norm * u.norm := by rw [← Zsqrtd.norm_mul, hu]
+      rw [hπ] at h1
+      rw [hz] at h1
+      have hcast : ((2 ^ (k + 1) * m : ℕ) : ℤ) = 2 * ((2 ^ k * m : ℕ) : ℤ) := by
+        push_cast; rw [pow_succ]; ring
+      rw [hcast] at h1
+      exact mul_left_cancel₀ (by norm_num : (2:ℤ) ≠ 0) h1.symm
+    have hcard : (gsol (2 ^ (k + 1) * m)).card ≤ (gsol (2 ^ k * m)).card := by
+      calc (gsol (2 ^ (k + 1) * m)).card
+          ≤ ((gsol (2 ^ k * m)).image (fun u => (⟨1, 1⟩ : GaussianInt) * u)).card :=
+            Finset.card_le_card hsub
+        _ ≤ (gsol (2 ^ k * m)).card := Finset.card_image_le
+    exact le_trans hcard ih
+
+/-! ## Divisor estimates -/
+
+lemma le_two_pow (n : ℕ) : n ≤ 2 ^ n := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    have h : 0 < 2 ^ k := Nat.two_pow_pos k
+    calc k + 1 ≤ 2 ^ k + 2 ^ k := by omega
+      _ = 2 ^ (k + 1) := by rw [pow_succ]; ring
+
+lemma divisors_card_le_of_dvd {m n : ℕ} (hn : n ≠ 0) (h : m ∣ n) :
+    m.divisors.card ≤ n.divisors.card :=
+  Finset.card_le_card (Nat.divisors_subset_of_dvd hn h)
+
+lemma pow_mul_eq_pow_mul {p : ℕ} (hp : p.Prime) {a b u v : ℕ}
+    (hu : ¬ p ∣ u) (hv : ¬ p ∣ v) (h : p ^ a * u = p ^ b * v) : a = b ∧ u = v := by
+  have hp0 : 0 < p := hp.pos
+  rcases le_total a b with hab | hba
+  · have h2 : p ^ b * v = p ^ a * (p ^ (b - a) * v) := by
+      rw [← mul_assoc, ← pow_add, Nat.add_sub_cancel' hab]
+    rw [← h] at h2
+    have h3 : u = p ^ (b - a) * v := Nat.mul_left_cancel (pow_pos hp0 a) h2
+    have h4 : b - a = 0 := by
+      rcases Nat.eq_zero_or_pos (b - a) with h0 | hpos
+      · exact h0
+      · exfalso
+        have hdvd : p ∣ p ^ (b - a) * v := by
+          have h1 : p ∣ p ^ (b - a) := by
+            simpa using pow_dvd_pow p (show 1 ≤ b - a by omega)
+          exact h1.mul_right v
+        rw [← h3] at hdvd
+        exact hu hdvd
+    refine ⟨by omega, ?_⟩
+    rw [h4] at h3
+    simpa using h3
+  · have h2 : p ^ b * (p ^ (a - b) * u) = p ^ b * v := by
+      rw [← mul_assoc, ← pow_add, Nat.add_sub_cancel' hba]
+      exact h
+    have h3 : p ^ (a - b) * u = v := Nat.mul_left_cancel (pow_pos hp0 b) h2
+    have h4 : a - b = 0 := by
+      rcases Nat.eq_zero_or_pos (a - b) with h0 | hpos
+      · exact h0
+      · exfalso
+        have hdvd : p ∣ p ^ (a - b) * u := by
+          have h1 : p ∣ p ^ (a - b) := by
+            simpa using pow_dvd_pow p (show 1 ≤ a - b by omega)
+          exact h1.mul_right u
+        rw [h3] at hdvd
+        exact hv hdvd
+    refine ⟨by omega, ?_⟩
+    rw [h4] at h3
+    simpa using h3
+
+lemma card_divisors_prime_pow_mul {p : ℕ} (hp : p.Prime) {m : ℕ} (hm : ¬ p ∣ m) (e : ℕ) :
+    (e + 1) * m.divisors.card ≤ (p ^ e * m).divisors.card := by
+  have hm0 : m ≠ 0 := by rintro rfl; exact hm (dvd_zero p)
+  have hpm0 : p ^ e * m ≠ 0 := mul_ne_zero (pow_ne_zero e hp.ne_zero) hm0
+  have hprod : ((Finset.range (e + 1)) ×ˢ m.divisors).card = (e + 1) * m.divisors.card := by
+    rw [Finset.card_product, Finset.card_range]
+  rw [← hprod]
+  refine Finset.card_le_card_of_injOn (fun x : ℕ × ℕ => p ^ x.1 * x.2) ?_ ?_
+  · rintro ⟨i, d⟩ hx
+    rw [Finset.mem_coe, Finset.mem_product] at hx
+    obtain ⟨hi, hd⟩ := hx
+    rw [Finset.mem_range] at hi
+    rw [Nat.mem_divisors] at hd
+    rw [Finset.mem_coe, Nat.mem_divisors]
+    exact ⟨mul_dvd_mul (pow_dvd_pow p (by omega)) hd.1, hpm0⟩
+  · rintro ⟨i, d⟩ hx ⟨i', d'⟩ hy heq
+    rw [Finset.mem_coe, Finset.mem_product] at hx hy
+    obtain ⟨hi, hd⟩ := hx
+    obtain ⟨hi', hd'⟩ := hy
+    rw [Finset.mem_range] at hi hi'
+    rw [Nat.mem_divisors] at hd hd'
+    have hnd : ¬ p ∣ d := fun hpd => hm (dvd_trans hpd hd.1)
+    have hnd' : ¬ p ∣ d' := fun hpd => hm (dvd_trans hpd hd'.1)
+    obtain ⟨h1, h2⟩ := pow_mul_eq_pow_mul hp hnd hnd' heq
+    exact Prod.ext h1 h2
+
+/-! ## The main counting bound -/
+
+lemma main_bound (n : ℕ) (hn : n ≠ 0) : f n ≤ 4 * n.divisors.card := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  rcases eq_or_lt_of_le (Nat.one_le_iff_ne_zero.mpr hn) with h1 | h2
+  · rw [← h1, Nat.divisors_one]
+    simpa using f_one_le
+  · have hn0 : n ≠ 0 := hn
+    set p := n.minFac with hpdef
+    have hpprime : p.Prime := Nat.minFac_prime (by omega)
+    have hpdvd : p ∣ n := Nat.minFac_dvd n
+    set e := Nat.findGreatest (fun e => p ^ e ∣ n) n with hedef
+    have hep : p ^ e ∣ n :=
+      Nat.findGreatest_spec (P := fun k => p ^ k ∣ n) (show 0 ≤ n by omega) (one_dvd n)
+    have hepos : 0 < e := by
+      have h1e : p ^ 1 ∣ n := by simpa using hpdvd
+      have h2e : 1 ≤ Nat.findGreatest (fun k => p ^ k ∣ n) n :=
+        Nat.le_findGreatest (P := fun k => p ^ k ∣ n) (show 1 ≤ n by omega) h1e
+      omega
+    set m := n / p ^ e with hmdef
+    have hnm : n = p ^ e * m := (Nat.mul_div_cancel' hep).symm
+    have hebound : ∀ k : ℕ, p ^ k ∣ n → k ≤ n := by
+      intro k hk
+      have h1 : p ^ k ≤ n := Nat.le_of_dvd (by omega) hk
+      have h2 : k ≤ p ^ k := by
+        calc k ≤ 2 ^ k := le_two_pow k
+          _ ≤ p ^ k := Nat.pow_le_pow_left hpprime.two_le k
+      omega
+    have hpdvdm : ¬ p ∣ m := by
+      intro hpm
+      have hpe1 : p ^ (e + 1) ∣ n := by
+        rw [hnm, pow_succ]
+        exact mul_dvd_mul_left (p ^ e) hpm
+      have hle : e + 1 ≤ n := hebound (e + 1) hpe1
+      exact (Nat.findGreatest_is_greatest (P := fun k => p ^ k ∣ n)
+        (show e < e + 1 by omega) hle) hpe1
+    have hmpos : 0 < m := by
+      rcases Nat.eq_zero_or_pos m with h | h
+      · rw [h, mul_zero] at hnm
+        omega
+      · exact h
+    have hmlt : m < n := by
+      rw [hnm]
+      have h2e : 1 < p ^ e := by
+        have hp2 : 2 ≤ p := hpprime.two_le
+        calc 1 < 2 := by norm_num
+          _ ≤ p := hp2
+          _ ≤ p ^ e := by
+              calc p ≤ p ^ 1 := by simp
+                _ ≤ p ^ e := Nat.pow_le_pow_right (by omega : 0 < p) hepos
+      exact lt_mul_of_one_lt_left hmpos h2e
+    by_cases h4 : Nat.mod p 4 = 3
+    · have hstep : f n ≤ f m := by
+        rw [hnm]
+        exact card_inert hpprime h4 hpdvdm e
+      have him := ih m hmlt (by omega)
+      have htau : m.divisors.card ≤ n.divisors.card :=
+        divisors_card_le_of_dvd hn0 (Nat.div_dvd_of_dvd hep)
+      calc f n ≤ f m := hstep
+        _ ≤ 4 * m.divisors.card := him
+        _ ≤ 4 * n.divisors.card := Nat.mul_le_mul_left 4 htau
+    · have hstep : f n ≤ (e + 1) * f m := by
+        rw [hnm]
+        exact card_split hpprime h4 e m
+      have him := ih m hmlt (by omega)
+      have htau : (e + 1) * m.divisors.card ≤ n.divisors.card := by
+        rw [hnm]
+        exact card_divisors_prime_pow_mul hpprime hpdvdm e
+      calc f n ≤ (e + 1) * f m := hstep
+        _ ≤ (e + 1) * (4 * m.divisors.card) := Nat.mul_le_mul_left (e + 1) him
+        _ = 4 * ((e + 1) * m.divisors.card) := by ring
+        _ ≤ 4 * n.divisors.card := Nat.mul_le_mul_left 4 htau
+
+lemma bound_all (n : ℕ) : f n ≤ 4 * n.divisors.card + 4 := by
+  rcases eq_or_ne n 0 with h | h
+  · rw [h]
+    have h0 : (0:ℕ).divisors.card = 0 := by rw [Nat.divisors_zero]; rfl
+    rw [h0]
+    simpa using f_zero_le
+  · have := main_bound n h
+    omega
+
+end R2
+
+open R2
+
+/-- `r₂(R) ≤ 4 τ(|R|) + 4`: a set of lattice points on the circle `x² + y² = R` has at most
+`4 * (|R|).divisors.card + 4` elements. -/
+theorem sumSqBound : ∀ (T : Finset (ℤ × ℤ)) (R : ℤ),
+    (∀ p ∈ T, p.1 ^ 2 + p.2 ^ 2 = R) → T.card ≤ 4 * R.natAbs.divisors.card + 4 := by
+  intro T R hT
+  rcases lt_or_ge R 0 with hR | hR
+  · have hT0 : T = ∅ := by
+      rw [Finset.eq_empty_iff_forall_notMem]
+      intro q hq
+      have h1 := hT q hq
+      have h2 : (0:ℤ) ≤ q.1 ^ 2 + q.2 ^ 2 := by
+        have h3 := sq_nonneg q.1
+        have h4 := sq_nonneg q.2
+        linarith
+      omega
+    rw [hT0, Finset.card_empty]
+    exact Nat.zero_le _
+  · have hNcast : ((R.natAbs : ℕ) : ℤ) = R := Int.natAbs_of_nonneg hR
+    have hsub : Set.MapsTo (fun q : ℤ × ℤ => (⟨q.1, q.2⟩ : GaussianInt))
+        (T : Set (ℤ × ℤ)) (gsol R.natAbs : Set GaussianInt) := by
+      intro q hq
+      rw [Finset.mem_coe] at hq ⊢
+      rw [mem_gsol]
+      have h1 := hT q hq
+      have h2 : (⟨q.1, q.2⟩ : GaussianInt).norm = q.1 ^ 2 + q.2 ^ 2 := by
+        rw [norm_add_sq]; ring
+      rw [h2, h1, hNcast]
+    have hinj : (T : Set (ℤ × ℤ)).InjOn (fun q : ℤ × ℤ => (⟨q.1, q.2⟩ : GaussianInt)) := by
+      intro a _ b _ hab
+      have h1 : a.1 = b.1 := by
+        have h := congrArg Zsqrtd.re hab
+        simpa using h
+      have h2 : a.2 = b.2 := by
+        have h := congrArg Zsqrtd.im hab
+        simpa using h
+      exact Prod.ext h1 h2
+    have hcard := Finset.card_le_card_of_injOn
+      (fun q : ℤ × ℤ => (⟨q.1, q.2⟩ : GaussianInt)) hsub hinj
+    have hbound := bound_all R.natAbs
+    calc T.card ≤ (gsol R.natAbs).card := hcard
+      _ ≤ 4 * R.natAbs.divisors.card + 4 := hbound
+
+namespace CubicSupport
+
+/-- With `s = a + b` fixed, `a^2 - a*b + b^2` is a nondegenerate quadratic in `a`. -/
+lemma quad_eq (a b : ℤ) :
+    a ^ 2 - a * b + b ^ 2 = 3 * a ^ 2 - 3 * (a + b) * a + (a + b) ^ 2 := by
+  ring
+
+/-- Two integer pairs with the same sum and the same `a^2 - a*b + b^2` agree up to swap. -/
+lemma fiber_le_two {s t a b a' b' : ℤ}
+    (h1 : a + b = s) (h2 : a' + b' = s)
+    (h3 : a ^ 2 - a * b + b ^ 2 = t) (h4 : a' ^ 2 - a' * b' + b' ^ 2 = t) :
+    (a = a' ∧ b = b') ∨ (a = b' ∧ b = a') := by
+  have hq1 : 3 * a ^ 2 - 3 * s * a + s ^ 2 = t := by
+    have h := quad_eq a b
+    rw [h1] at h
+    linarith [h, h3]
+  have hq2 : 3 * a' ^ 2 - 3 * s * a' + s ^ 2 = t := by
+    have h := quad_eq a' b'
+    rw [h2] at h
+    linarith [h, h4]
+  have e1 : 3 * a ^ 2 - 3 * s * a = t - s ^ 2 := by linarith [hq1]
+  have e2 : 3 * a' ^ 2 - 3 * s * a' = t - s ^ 2 := by linarith [hq2]
+  have hkey : (3 * (a - a')) * (a + a' - s) = 0 := by
+    have hid : (3 * (a - a')) * (a + a' - s)
+        = (3 * a ^ 2 - 3 * s * a) - (3 * a' ^ 2 - 3 * s * a') := by ring
+    rw [hid, e1, e2]
+    ring
+  rcases mul_eq_zero.mp hkey with h | h
+  · have haa : a = a' := by linarith [h]
+    exact Or.inl ⟨haa, by linarith [h1, h2, haa]⟩
+  · have hsum : a + a' = s := by linarith [h]
+    have hb : b = a' := by linarith [h1, hsum]
+    have hb' : b' = a := by linarith [h2, hsum]
+    exact Or.inr ⟨hb'.symm, hb⟩
+
+/-- `a^3 + b^3` factors through the pair `(a+b, a^2 - a*b + b^2)`. -/
+lemma cube_sum_factor (a b : ℤ) :
+    a ^ 3 + b ^ 3 = (a + b) * (a ^ 2 - a * b + b ^ 2) := by
+  ring
+
+noncomputable def theta (k : ℤ) (θ : ℝ) : ℂ :=
+  Complex.exp (((2 * Real.pi * θ * (k : ℝ)) : ℝ) * Complex.I)
+
+lemma theta_zero (θ : ℝ) : theta 0 θ = 1 := by
+  unfold theta
+  simp
+
+lemma theta_add (k l : ℤ) (θ : ℝ) : theta k θ * theta l θ = theta (k + l) θ := by
+  unfold theta
+  rw [← Complex.exp_add]
+  congr 1
+  push_cast
+  ring
+
+lemma theta_conj (k : ℤ) (θ : ℝ) : star (theta k θ) = theta (-k) θ := by
+  unfold theta
+  rw [Complex.star_def, ← Complex.exp_conj]
+  congr 1
+  simp only [map_mul, Complex.conj_ofReal, Complex.conj_I]
+  push_cast
+  ring
+
+lemma norm_theta (k : ℤ) (θ : ℝ) : ‖theta k θ‖ = 1 := by
+  unfold theta
+  rw [Complex.norm_exp_ofReal_mul_I]
+
+lemma continuous_theta (k : ℤ) : Continuous (fun θ : ℝ => theta k θ) := by
+  unfold theta
+  fun_prop
+
+theorem integral_theta (k : ℤ) :
+    ∫ θ in (0 : ℝ)..1, theta k θ = if k = 0 then 1 else 0 := by
+  by_cases hk : k = 0
+  · subst hk
+    simp [theta_zero]
+  · have htwo : (2 * Real.pi : ℂ) ≠ 0 := by
+      refine mul_ne_zero (by norm_num) ?_
+      exact_mod_cast Real.pi_ne_zero
+    have hne : ((k : ℂ) * (2 * Real.pi * Complex.I)) ≠ 0 := by
+      refine mul_ne_zero (by exact_mod_cast hk) ?_
+      exact mul_ne_zero htwo Complex.I_ne_zero
+    have hpt : ∀ θ : ℝ, theta k θ
+        = Complex.exp (((k : ℂ) * (2 * Real.pi * Complex.I)) * (θ : ℂ)) := by
+      intro θ
+      unfold theta
+      congr 1
+      push_cast
+      ring
+    simp only [hpt, if_neg hk]
+    rw [integral_exp_mul_complex (c := (k : ℂ) * (2 * Real.pi * Complex.I)) hne]
+    have hexp : Complex.exp ((k : ℂ) * (2 * Real.pi * Complex.I)) = 1 := by
+      rw [Complex.exp_eq_one_iff]
+      exact ⟨k, by push_cast; ring⟩
+    simp [hexp]
+
+noncomputable def T {ι : Type*} (A : Finset ι) (f : ι → ℤ) (θ : ℝ) : ℂ :=
+  ∑ a ∈ A, theta (f a) θ
+
+lemma continuous_theta_sum {ι : Type*} (A : Finset ι) (g : ι → ℤ) :
+    Continuous (fun θ : ℝ => ∑ j ∈ A, theta (g j) θ) := by
+  unfold theta
+  fun_prop
+
+lemma continuous_T {ι : Type*} (A : Finset ι) (f : ι → ℤ) : Continuous (fun θ : ℝ => T A f θ) := by
+  unfold T theta
+  fun_prop
+
+lemma norm_T_le {ι : Type*} (A : Finset ι) (f : ι → ℤ) (θ : ℝ) : ‖T A f θ‖ ≤ (A.card : ℝ) := by
+  calc ‖T A f θ‖ ≤ ∑ a ∈ A, ‖theta (f a) θ‖ := norm_sum_le _ _
+    _ = ∑ a ∈ A, (1 : ℝ) := Finset.sum_congr rfl fun a _ => norm_theta _ _
+    _ = (A.card : ℝ) := by simp
+
+lemma conj_T {ι : Type*} (A : Finset ι) (f : ι → ℤ) (θ : ℝ) :
+    star (T A f θ) = ∑ b ∈ A, theta (-(f b)) θ := by
+  unfold T
+  rw [star_sum]
+  exact Finset.sum_congr rfl fun b _ => theta_conj (f b) θ
+
+lemma normSq_T {ι : Type*} (A : Finset ι) (f : ι → ℤ) (θ : ℝ) :
+    ((‖T A f θ‖ ^ 2 : ℝ) : ℂ) = ∑ i ∈ A, ∑ j ∈ A, theta (f i - f j) θ := by
+  have hlift : ((‖T A f θ‖ ^ 2 : ℝ) : ℂ) = T A f θ * star (T A f θ) := by
+    have h1 : T A f θ * star (T A f θ) = (Complex.normSq (T A f θ) : ℂ) := by
+      rw [Complex.star_def]
+      exact Complex.mul_conj _
+    rw [h1, Complex.normSq_eq_norm_sq]
+  rw [hlift, conj_T]
+  unfold T
+  rw [Finset.sum_mul_sum]
+  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+  rw [theta_add, show f a + -(f b) = f a - f b from by ring]
+
+theorem parseval {ι : Type*} (A : Finset ι) (f : ι → ℤ) :
+    ∫ θ in (0 : ℝ)..1, ‖T A f θ‖ ^ 2
+      = ((∑ i ∈ A, (A.filter (fun j => f j = f i)).card : ℕ) : ℝ) := by
+  have hnat : ∀ i ∈ A, (∑ j ∈ A, (if f i = f j then (1 : ℕ) else 0))
+      = (A.filter (fun j => f j = f i)).card := by
+    intro i _
+    rw [Finset.card_filter]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    by_cases h : f j = f i
+    · rw [if_pos h.symm, if_pos h]
+    · have h' : ¬ (f i = f j) := fun hh => h hh.symm
+      rw [if_neg h', if_neg h]
+  have hcomplex : ∫ θ in (0 : ℝ)..1, ((‖T A f θ‖ ^ 2 : ℝ) : ℂ)
+      = ((∑ i ∈ A, (A.filter (fun j => f j = f i)).card : ℕ) : ℂ) := by
+    have hstep : ∀ θ : ℝ, ((‖T A f θ‖ ^ 2 : ℝ) : ℂ)
+        = ∑ i ∈ A, ∑ j ∈ A, theta (f i - f j) θ := normSq_T A f
+    simp only [hstep]
+    rw [intervalIntegral.integral_finsetSum]
+    · rw [Nat.cast_sum]
+      refine Finset.sum_congr rfl fun i hi => ?_
+      rw [intervalIntegral.integral_finsetSum]
+      · rw [← hnat i hi, Nat.cast_sum]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [integral_theta]
+        push_cast
+        by_cases h : f j = f i
+        · have hk : f i - f j = 0 := by
+            rw [sub_eq_zero]
+            exact h.symm
+          rw [if_pos hk, if_pos h.symm]
+        · have hk : f i - f j ≠ 0 := by
+            intro hh
+            rw [sub_eq_zero] at hh
+            exact h hh.symm
+          have h' : ¬ (f i = f j) := fun hh => h hh.symm
+          rw [if_neg hk, if_neg h']
+      · intro j _
+        exact (continuous_theta (f i - f j)).intervalIntegrable 0 1
+    · intro i _
+      exact (continuous_theta_sum A fun j => f i - f j).intervalIntegrable 0 1
+  have hreal : ((∫ θ in (0 : ℝ)..1, ‖T A f θ‖ ^ 2 : ℝ) : ℂ)
+      = ∫ θ in (0 : ℝ)..1, ((‖T A f θ‖ ^ 2 : ℝ) : ℂ) :=
+    (intervalIntegral.integral_ofReal).symm
+  rw [← Complex.ofReal_inj, hreal, hcomplex]
+  simp only [Complex.ofReal_natCast]
+
+/-! ### Layer C: Hadamard coordinates and the exact moment identities
+
+For a quadruple `(a,b,c,d)` the Hadamard coordinates linearise `Q = ∑ x²` and
+`T = ∑ x³`; these are the two identities on which the `12 τ` fibre bound of
+discussion #5737 rests. -/
+
+/-- Sum coordinate. -/
+def hS (a b c d : ℤ) : ℤ := a + b + c + d
+
+/-- First difference coordinate. -/
+def hU (a b c d : ℤ) : ℤ := a - b + c - d
+
+/-- Second difference coordinate. -/
+def hV (a b c d : ℤ) : ℤ := a + b - c - d
+
+/-- Third difference coordinate. -/
+def hW (a b c d : ℤ) : ℤ := a - b - c + d
+
+/-- `4 ∑ x² = S² + U² + V² + W²`. -/
+lemma hadamard_sq (a b c d : ℤ) :
+    4 * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2)
+      = hS a b c d ^ 2 + hU a b c d ^ 2 + hV a b c d ^ 2 + hW a b c d ^ 2 := by
+  unfold hS hU hV hW
+  ring
+
+/-- `16 ∑ x³ = S³ + 3 S (U² + V² + W²) + 6 U V W`. -/
+lemma hadamard_cube (a b c d : ℤ) :
+    16 * (a ^ 3 + b ^ 3 + c ^ 3 + d ^ 3)
+      = hS a b c d ^ 3
+        + 3 * hS a b c d * (hU a b c d ^ 2 + hV a b c d ^ 2 + hW a b c d ^ 2)
+        + 6 * hU a b c d * hV a b c d * hW a b c d := by
+  unfold hS hU hV hW
+  ring
+
+/-- 2-vs-2 partial defect: the discriminant factors through the two `x`-values. -/
+lemma defect_factor_x (x1 x2 y1 y2 : ℤ) :
+    (x1 + x2 - y1 - y2) ^ 4
+        + 3 * (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2) ^ 2
+        - 4 * (x1 + x2 - y1 - y2) * (x1 ^ 3 + x2 ^ 3 - y1 ^ 3 - y2 ^ 3)
+      = 3 * (2 * (x1 + x2 - y1 - y2) * x1 - (x1 + x2 - y1 - y2) ^ 2
+              - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2))
+            * (2 * (x1 + x2 - y1 - y2) * x2 - (x1 + x2 - y1 - y2) ^ 2
+              - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2)) := by
+  ring
+
+/-- The same discriminant factored through the two `y`-values. -/
+lemma defect_factor_y (x1 x2 y1 y2 : ℤ) :
+    (x1 + x2 - y1 - y2) ^ 4
+        + 3 * (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2) ^ 2
+        - 4 * (x1 + x2 - y1 - y2) * (x1 ^ 3 + x2 ^ 3 - y1 ^ 3 - y2 ^ 3)
+      = 3 * (2 * (x1 + x2 - y1 - y2) * y1 + (x1 + x2 - y1 - y2) ^ 2
+              - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2))
+            * (2 * (x1 + x2 - y1 - y2) * y2 + (x1 + x2 - y1 - y2) ^ 2
+              - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2)) := by
+  ring
+
+/-- Vanishing of the defect forces one of the two `x`'s onto the linear equation. -/
+lemma defect_zero_imp (x1 x2 y1 y2 : ℤ)
+    (hD : (x1 + x2 - y1 - y2) ^ 4
+        + 3 * (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2) ^ 2
+        - 4 * (x1 + x2 - y1 - y2) * (x1 ^ 3 + x2 ^ 3 - y1 ^ 3 - y2 ^ 3) = 0) :
+    (2 * (x1 + x2 - y1 - y2) * x1
+        = (x1 + x2 - y1 - y2) ^ 2 + (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2))
+      ∨ (2 * (x1 + x2 - y1 - y2) * x2
+        = (x1 + x2 - y1 - y2) ^ 2 + (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2)) := by
+  have hf := defect_factor_x x1 x2 y1 y2
+  have hz : 3 * (2 * (x1 + x2 - y1 - y2) * x1 - (x1 + x2 - y1 - y2) ^ 2
+        - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2))
+      * (2 * (x1 + x2 - y1 - y2) * x2 - (x1 + x2 - y1 - y2) ^ 2
+        - (x1 ^ 2 + x2 ^ 2 - y1 ^ 2 - y2 ^ 2)) = 0 := by
+    rw [← hf]
+    exact hD
+  rcases mul_eq_zero.mp hz with h | h
+  · rcases mul_eq_zero.mp h with h3 | hA
+    · exact absurd h3 (by norm_num)
+    · left
+      linarith
+  · right
+    linarith
+
+/-- For `h ≠ 0` the linear equation has at most one solution. -/
+lemma defect_value_unique {h k a b : ℤ} (hh : h ≠ 0)
+    (ha : 2 * h * a = h ^ 2 + k) (hb : 2 * h * b = h ^ 2 + k) : a = b := by
+  have h0 : 2 * h * (a - b) = 0 := by linarith
+  rcases mul_eq_zero.mp h0 with h' | h'
+  · rcases mul_eq_zero.mp h' with h2 | h2
+    · norm_num at h2
+    · exact absurd h2 hh
+  · linarith
+
+/-- Equal sum and equal square sum determine an unordered pair. -/
+lemma pair_eq_of_sum_sq_eq {x1 x2 y1 y2 : ℤ}
+    (h1 : x1 + x2 = y1 + y2) (h2 : x1 ^ 2 + x2 ^ 2 = y1 ^ 2 + y2 ^ 2) :
+    (x1 = y1 ∧ x2 = y2) ∨ (x1 = y2 ∧ x2 = y1) := by
+  have hP : x1 * x2 = y1 * y2 := by
+    have e1 : (x1 + x2) ^ 2 = x1 ^ 2 + 2 * (x1 * x2) + x2 ^ 2 := by ring
+    have e2 : (y1 + y2) ^ 2 = y1 ^ 2 + 2 * (y1 * y2) + y2 ^ 2 := by ring
+    have e3 : (x1 + x2) ^ 2 = (y1 + y2) ^ 2 := by rw [h1]
+    nlinarith [e1, e2, e3, h2]
+  have hfac : ∀ t : ℤ, (t - x1) * (t - x2) = (t - y1) * (t - y2) := by
+    intro t
+    have e1 : (t - x1) * (t - x2) = t ^ 2 - (x1 + x2) * t + x1 * x2 := by ring
+    have e2 : (t - y1) * (t - y2) = t ^ 2 - (y1 + y2) * t + y1 * y2 := by ring
+    rw [e1, e2, h1, hP]
+  have hx1 : x1 = y1 ∨ x1 = y2 := by
+    have hz : (x1 - x1) * (x1 - x2) = (x1 - y1) * (x1 - y2) := hfac x1
+    rw [show (x1 - x1) * (x1 - x2) = 0 from by ring] at hz
+    rcases mul_eq_zero.mp hz.symm with h | h
+    · exact Or.inl (by linarith)
+    · exact Or.inr (by linarith)
+  rcases hx1 with h | h
+  · exact Or.inl ⟨h, by linarith⟩
+  · exact Or.inr ⟨h, by linarith⟩
+
+/-- The three power sums determine the monic cubic with those roots (over `ℚ`). -/
+lemma triple_powsum_poly {x1 x2 x3 y1 y2 y3 : ℚ}
+    (h1 : x1 + x2 + x3 = y1 + y2 + y3)
+    (h2 : x1 ^ 2 + x2 ^ 2 + x3 ^ 2 = y1 ^ 2 + y2 ^ 2 + y3 ^ 2)
+    (h3 : x1 ^ 3 + x2 ^ 3 + x3 ^ 3 = y1 ^ 3 + y2 ^ 3 + y3 ^ 3) :
+    ∀ t : ℚ, (t - x1) * (t - x2) * (t - x3) = (t - y1) * (t - y2) * (t - y3) := by
+  have key : ∀ a b c t : ℚ, (t - a) * (t - b) * (t - c)
+      = t ^ 3 - (a + b + c) * t ^ 2
+        + (((a + b + c) ^ 2 - (a ^ 2 + b ^ 2 + c ^ 2)) / 2) * t
+        - (((a + b + c) ^ 3 - 3 * (a + b + c) * (a ^ 2 + b ^ 2 + c ^ 2)
+              + 2 * (a ^ 3 + b ^ 3 + c ^ 3)) / 6) := by
+    intro a b c t
+    ring
+  intro t
+  rw [key x1 x2 x3 t, key y1 y2 y3 t, h1, h2, h3]
+
+/-- For fixed sum and fixed square sum at most two ordered pairs survive in `A × A`.
+This is the counting form of `pair_eq_of_sum_sq_eq`. -/
+lemma pair_fibre_le_two (A : Finset ℤ) (S K : ℤ) :
+    ((A.product A).filter
+        (fun p : ℤ × ℤ => p.1 + p.2 = S ∧ p.1 ^ 2 + p.2 ^ 2 = K)).card ≤ 2 := by
+  set P : Finset (ℤ × ℤ) :=
+    (A.product A).filter (fun p : ℤ × ℤ => p.1 + p.2 = S ∧ p.1 ^ 2 + p.2 ^ 2 = K) with hP
+  rcases P.eq_empty_or_nonempty with hem | ⟨y, hy⟩
+  · rw [hem]
+    simp
+  · have hsub : P ⊆ ({(y.1, y.2), (y.2, y.1)} : Finset (ℤ × ℤ)) := by
+      intro z hz
+      obtain ⟨-, hzS, hzK⟩ := Finset.mem_filter.mp hz
+      obtain ⟨-, hyS, hyK⟩ := Finset.mem_filter.mp hy
+      have h1 : z.1 + z.2 = y.1 + y.2 := by linarith
+      have h2 : z.1 ^ 2 + z.2 ^ 2 = y.1 ^ 2 + y.2 ^ 2 := by linarith
+      rw [Finset.mem_insert, Finset.mem_singleton]
+      rcases pair_eq_of_sum_sq_eq h1 h2 with ⟨e1, e2⟩ | ⟨e1, e2⟩
+      · exact Or.inl (Prod.ext e1 e2)
+      · exact Or.inr (Prod.ext e1 e2)
+    have hle : P.card ≤ ({(y.1, y.2), (y.2, y.1)} : Finset (ℤ × ℤ)).card :=
+      Finset.card_le_card hsub
+    have hsmall : ({(y.1, y.2), (y.2, y.1)} : Finset (ℤ × ℤ)).card ≤ 2 := by
+      refine le_trans (Finset.card_insert_le _ _) ?_
+      simp
+    omega
+
+/-- Contrapositive form used to feed the task's exclusion hypotheses: two pairs with a
+different sum or a different square sum are different unordered pairs. -/
+lemma pairs_ne_of_excl {u1 u2 v1 v2 : ℤ}
+    (hs : u1 + u2 ≠ v1 + v2) (hq : u1 ^ 2 + u2 ^ 2 ≠ v1 ^ 2 + v2 ^ 2) :
+    ¬ (u1 = v1 ∧ u2 = v2) ∧ ¬ (u1 = v2 ∧ u2 = v1) := by
+  constructor
+  · rintro ⟨e1, e2⟩
+    exact hs (by rw [e1, e2])
+  · rintro ⟨e1, e2⟩
+    exact hq (by rw [e1, e2]; ring)
+
+/-- Double counting: a filtered product is the sum of the fibre sizes. -/
+lemma card_product_filter_eq {α : Type*} [DecidableEq α] (s : Finset α) (g : α → ℤ) :
+    ((s.product s).filter (fun q : α × α => g q.2 = g q.1)).card
+      = ∑ u ∈ s, (s.filter (fun v => g v = g u)).card := by
+  rw [Finset.card_filter]
+  refine (Finset.sum_product s s
+    (fun i : α × α => if g i.2 = g i.1 then (1 : ℕ) else 0)).trans ?_
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [Finset.card_filter]
+
+/-- The fourfold exponential sum over `A⁴`; its square modulus is what `E₈` integrates. -/
+noncomputable def K4 (A : Finset ℕ) (f : ℕ → ℤ) (θ : ℝ) : ℂ :=
+  T (Fintype.piFinset (fun _ : Fin 4 => A)) (fun u : Fin 4 → ℕ => ∑ i, f (u i)) θ
+
+/-- The eighth moment as a collision count (equation (2.2) of discussion #5542). -/
+theorem E8_eq_parseval (A : Finset ℕ) (f : ℕ → ℤ) :
+    ∫ θ in (0 : ℝ)..1, ‖K4 A f θ‖ ^ 2
+      = ((((Fintype.piFinset (fun _ : Fin 4 => A)).product
+            (Fintype.piFinset (fun _ : Fin 4 => A))).filter
+          (fun p : (Fin 4 → ℕ) × (Fin 4 → ℕ) =>
+            (∑ i, f (p.2 i)) = (∑ i, f (p.1 i)))).card : ℝ) := by
+  unfold K4
+  rw [parseval]
+  congr 1
+  exact (card_product_filter_eq (Fintype.piFinset (fun _ : Fin 4 => A))
+    (fun u : Fin 4 → ℕ => ∑ i, f (u i))).symm
+
+/-- The full collision set of the fourfold sum with index function `u ↦ Σ f (u i)`. -/
+noncomputable def collisions (A : Finset ℕ) (f : ℕ → ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) :=
+  ((Fintype.piFinset (fun _ : Fin 4 => A)).product
+    (Fintype.piFinset (fun _ : Fin 4 => A))).filter
+    (fun p => (∑ i, f (p.2 i)) = (∑ i, f (p.1 i)))
+
+/-- `E₈` as the cardinality of the collision set. -/
+theorem E8_eq_collisions (A : Finset ℕ) (f : ℕ → ℤ) :
+    ∫ θ in (0 : ℝ)..1, ‖K4 A f θ‖ ^ 2 = ((collisions A f).card : ℝ) := by
+  rw [E8_eq_parseval]
+  simp only [collisions]
+
+/-- **Bridge.** Any sub-family of the collision set - in particular the one cut out by
+the extra exclusion hypotheses of the task - is bounded by the eighth moment. -/
+theorem card_le_moment (A : Finset ℕ) (f : ℕ → ℤ)
+    (S : Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ))) (hS : S ⊆ collisions A f) :
+    (S.card : ℝ) ≤ ∫ θ in (0 : ℝ)..1, ‖K4 A f θ‖ ^ 2 := by
+  have h := Finset.card_le_card hS
+  rw [E8_eq_collisions]
+  exact_mod_cast h
+
+/-- The family cut out by the task's two structural conditions (equal value, eight
+distinct entries) sits inside the collision set, in the exact `piFinset` shape of the
+frozen statement. -/
+lemma taskFamily_subset_collisions (A : Finset ℕ) (g : ℕ → ℤ) :
+    (((Fintype.piFinset (fun _ : Fin 4 => A)).product
+        (Fintype.piFinset (fun _ : Fin 4 => A))).filter
+        (fun p : (Fin 4 → ℕ) × (Fin 4 → ℕ) =>
+          (∑ i, g (p.1 i)) = (∑ i, g (p.2 i))
+            ∧ (∀ a : Fin 4 × Fin 4, p.1 a.1 ≠ p.2 a.2)))
+      ⊆ collisions A g := by
+  intro p hp
+  obtain ⟨hmem, he, -⟩ := Finset.mem_filter.mp hp
+  exact Finset.mem_filter.mpr ⟨hmem, he.symm⟩
+
+/-- Consequently the task-shaped family is bounded by the eighth moment. -/
+theorem taskFamily_card_le_moment (A : Finset ℕ) (g : ℕ → ℤ) :
+    ((((Fintype.piFinset (fun _ : Fin 4 => A)).product
+        (Fintype.piFinset (fun _ : Fin 4 => A))).filter
+        (fun p : (Fin 4 → ℕ) × (Fin 4 → ℕ) =>
+          (∑ i, g (p.1 i)) = (∑ i, g (p.2 i))
+            ∧ (∀ a : Fin 4 × Fin 4, p.1 a.1 ≠ p.2 a.2))).card : ℝ)
+      ≤ ∫ θ in (0 : ℝ)..1, ‖K4 A g θ‖ ^ 2 :=
+  card_le_moment A g _ (taskFamily_subset_collisions A g)
+
+
+
+/-- Difference of a cubic factorises through `x - y`. -/
+lemma cubic_difference (a3 a2 a1 a0 x y : ℤ) :
+    (a3 * x ^ 3 + a2 * x ^ 2 + a1 * x + a0) - (a3 * y ^ 3 + a2 * y ^ 2 + a1 * y + a0)
+      = (x - y) * (a3 * (x ^ 2 + x * y + y ^ 2) + a2 * (x + y) + a1) := by
+  ring
+
+/-- A nondegenerate quadratic has at most two integer roots. -/
+lemma quad_roots_card_le_two {a b c : ℤ} (ha : a ≠ 0) (S : Finset ℤ)
+    (hS : ∀ y ∈ S, a * y ^ 2 + b * y + c = 0) : S.card ≤ 2 := by
+  rcases Nat.lt_or_ge S.card 2 with hlt | hge
+  · omega
+  · obtain ⟨y0, hy0, y1, hy1, hne⟩ := Finset.one_lt_card.mp (by omega : 1 < S.card)
+    have hsub : S ⊆ ({y0, y1} : Finset ℤ) := by
+      intro y hy
+      have ey := hS y hy
+      have e0 := hS y0 hy0
+      have e1 := hS y1 hy1
+      have fy1 : a * (y1 + y0) + b = 0 := by
+        have hprod : (y1 - y0) * (a * (y1 + y0) + b) = 0 := by
+          linear_combination e1 - e0
+        rcases mul_eq_zero.mp hprod with h | h
+        · exact absurd (by linarith) hne
+        · exact h
+      have fy0 : (y - y0) * (a * (y + y0) + b) = 0 := by
+        linear_combination ey - e0
+      rw [Finset.mem_insert, Finset.mem_singleton]
+      rcases mul_eq_zero.mp fy0 with h | h
+      · left
+        linarith
+      · right
+        have : a * (y - y1) = 0 := by linarith
+        rcases mul_eq_zero.mp this with hh | hh
+        · exact absurd hh ha
+        · linarith
+    calc S.card ≤ ({y0, y1} : Finset ℤ).card := Finset.card_le_card hsub
+      _ ≤ 2 := Finset.card_le_two
+
+/-- The integer divisors of a positive `n`, up to sign, fit in a set of size `2 τ(n)`. -/
+lemma int_dvd_le (n : ℕ) (hn : 0 < n) :
+    ∃ S : Finset ℤ, S.card ≤ 2 * n.divisors.card ∧ ∀ u : ℤ, u ∣ (n : ℤ) → u ∈ S := by
+  refine ⟨(n.divisors.image (fun d : ℕ => (d : ℤ))) ∪ (n.divisors.image (fun d : ℕ => -((d : ℤ)))),
+    ?_, ?_⟩
+  · have h1 : ((n.divisors.image (fun d : ℕ => (d : ℤ)))
+        ∪ (n.divisors.image (fun d : ℕ => -((d : ℤ))))).card
+        ≤ (n.divisors.image (fun d : ℕ => (d : ℤ))).card
+          + (n.divisors.image (fun d : ℕ => -((d : ℤ)))).card := Finset.card_union_le _ _
+    have h2 : (n.divisors.image (fun d : ℕ => (d : ℤ))).card ≤ n.divisors.card := Finset.card_image_le
+    have h3 : (n.divisors.image (fun d : ℕ => -((d : ℤ)))).card ≤ n.divisors.card :=
+      Finset.card_image_le
+    omega
+  · intro u hu
+    have hu0 : u ≠ 0 := by
+      intro h0
+      rw [h0] at hu
+      simp only [Int.zero_dvd] at hu
+      omega
+    have hnat : Int.natAbs u ∣ n := by
+      have h := Int.natAbs_dvd_natAbs.mpr hu
+      simpa using h
+    have hmem : Int.natAbs u ∈ n.divisors := Nat.mem_divisors.mpr ⟨hnat, by omega⟩
+    rcases Int.natAbs_eq u with h | h
+    · rw [Finset.mem_union]
+      left
+      exact Finset.mem_image.mpr ⟨Int.natAbs u, hmem, by rw [← h]⟩
+    · rw [Finset.mem_union]
+      right
+      exact Finset.mem_image.mpr ⟨Int.natAbs u, hmem, by rw [← h]⟩
+
+/-- **Difference count.** For a cubic with `a₃ ≠ 0`, the number of pairs in `A × A` whose
+values differ by a fixed nonzero `h` is at most `4 τ(|h|)`. -/
+theorem diff_count_le (a3 a2 a1 a0 : ℤ) (ha3 : a3 ≠ 0) (A : Finset ℤ) (h : ℤ) (hh : h ≠ 0) :
+    ((A.product A).filter (fun p : ℤ × ℤ =>
+        (a3 * p.1 ^ 3 + a2 * p.1 ^ 2 + a1 * p.1 + a0)
+          - (a3 * p.2 ^ 3 + a2 * p.2 ^ 2 + a1 * p.2 + a0) = h)).card
+      ≤ 4 * h.natAbs.divisors.card := by
+  have hpos : 0 < h.natAbs := Int.natAbs_pos.mpr hh
+  obtain ⟨S, hScard, hSmem⟩ := int_dvd_le h.natAbs hpos
+  set P : Finset (ℤ × ℤ) := (A.product A).filter (fun p : ℤ × ℤ =>
+      (a3 * p.1 ^ 3 + a2 * p.1 ^ 2 + a1 * p.1 + a0)
+        - (a3 * p.2 ^ 3 + a2 * p.2 ^ 2 + a1 * p.2 + a0) = h) with hP
+  have hmaps : ∀ p ∈ P, p.1 - p.2 ∈ S := by
+    intro p hp
+    obtain ⟨-, hpeq⟩ := Finset.mem_filter.mp hp
+    have hfac := cubic_difference a3 a2 a1 a0 p.1 p.2
+    have hdvd : p.1 - p.2 ∣ h :=
+      ⟨a3 * (p.1 ^ 2 + p.1 * p.2 + p.2 ^ 2) + a2 * (p.1 + p.2) + a1, by
+        rw [← hpeq]
+        exact hfac⟩
+    have hdvd2 : p.1 - p.2 ∣ ((h.natAbs : ℕ) : ℤ) := by
+      have hcases : h = ((h.natAbs : ℕ) : ℤ) ∨ h = -((h.natAbs : ℕ) : ℤ) := by
+        rcases Int.natAbs_eq h with h1 | h1
+        · exact Or.inl h1
+        · exact Or.inr h1
+      rcases hcases with h1 | h1
+      · rw [h1] at hdvd
+        exact hdvd
+      · rw [h1] at hdvd
+        exact dvd_neg.mp hdvd
+    exact hSmem _ hdvd2
+  have hfib : ∀ b ∈ S, (P.filter (fun p : ℤ × ℤ => p.1 - p.2 = b)).card ≤ 2 := by
+    intro b hbS
+    set F : Finset (ℤ × ℤ) := P.filter (fun p : ℤ × ℤ => p.1 - p.2 = b) with hF
+    by_cases hb0 : b = 0
+    · have hsub : F ⊆ (∅ : Finset (ℤ × ℤ)) := by
+        intro p hp
+        obtain ⟨hpP, hpd⟩ := Finset.mem_filter.mp hp
+        obtain ⟨-, hpeq⟩ := Finset.mem_filter.mp hpP
+        rw [hb0] at hpd
+        have hzero : p.1 - p.2 = 0 := hpd
+        have hpp : p.1 = p.2 := by linarith
+        rw [hpp] at hpeq
+        simp at hpeq
+        omega
+      have hle := Finset.card_le_card hsub
+      simp only [Finset.card_empty] at hle
+      exact le_trans hle (by norm_num)
+    · set Y : Finset ℤ := F.image (fun p : ℤ × ℤ => p.2) with hY
+      have hYroots : ∀ y ∈ Y, (3 * a3 * b) * y ^ 2 + (b * (3 * a3 * b + 2 * a2)) * y
+          + (b * (a3 * b ^ 2 + a2 * b + a1) - h) = 0 := by
+        intro y hy
+        obtain ⟨p, hpF, hp2⟩ := Finset.mem_image.mp hy
+        obtain ⟨hpP, hpd⟩ := Finset.mem_filter.mp hpF
+        obtain ⟨-, hpeq⟩ := Finset.mem_filter.mp hpP
+        have hfac := cubic_difference a3 a2 a1 a0 p.1 p.2
+        have hkey0 : (p.1 - p.2)
+            * (a3 * (p.1 ^ 2 + p.1 * p.2 + p.2 ^ 2) + a2 * (p.1 + p.2) + a1) = h :=
+          hfac.symm.trans hpeq
+        rw [hpd] at hkey0
+        rw [hp2] at hkey0
+        have hx : p.1 = y + b := by linarith
+        rw [hx] at hkey0
+        linear_combination hkey0
+      have hYcard : Y.card ≤ 2 :=
+        quad_roots_card_le_two (a := 3 * a3 * b) (b := b * (3 * a3 * b + 2 * a2))
+          (c := b * (a3 * b ^ 2 + a2 * b + a1) - h)
+          (mul_ne_zero (mul_ne_zero (by norm_num) ha3) hb0) Y hYroots
+      have hFcard : F.card ≤ Y.card := by
+        refine Finset.card_le_card_of_injOn (fun p : ℤ × ℤ => p.2) ?_ ?_
+        · intro p hp
+          exact Finset.mem_image.mpr ⟨p, hp, rfl⟩
+        · intro p hp q hq hpq
+          obtain ⟨-, hpdb⟩ := Finset.mem_filter.mp hp
+          obtain ⟨-, hqdb⟩ := Finset.mem_filter.mp hq
+          have hpq' : p.2 = q.2 := by simpa using hpq
+          have h3 : p.1 = q.1 := by linarith
+          exact Prod.ext h3 hpq'
+      omega
+  have hmain := Finset.card_le_mul_card_image_of_maps_to (f := fun p : ℤ × ℤ => p.1 - p.2)
+    (s := P) (t := S) hmaps 2 hfib
+  omega
+
+/-- **Fourth-moment reduction.** If every difference fibre has at most `n` elements, then
+the number of quadruples with `F a + F b = F c + F d` is at most `n * |A|²`. -/
+theorem fourth_count_le (F : ℤ → ℤ) (A : Finset ℤ) (n : ℕ)
+    (hn : ∀ h : ℤ, ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = h)).card ≤ n) :
+    ((((A.product A).product (A.product A)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => F q.1.1 + F q.2.1 = F q.1.2 + F q.2.2))).card
+      ≤ n * A.card ^ 2 := by
+  set Q : Finset ((ℤ × ℤ) × (ℤ × ℤ)) := ((A.product A).product (A.product A)).filter
+    (fun q : (ℤ × ℤ) × (ℤ × ℤ) => F q.1.1 + F q.2.1 = F q.1.2 + F q.2.2) with hQ
+  have hmaps : ∀ q ∈ Q, q.1 ∈ A.product A := by
+    intro q hq
+    have := (Finset.mem_filter.mp hq).1
+    exact (Finset.mem_product.mp this).1
+  have hfib : ∀ b ∈ A.product A, (Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card ≤ n := by
+    intro b hb
+    have hsub : Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)
+        ⊆ (A.product A).image (fun r : ℤ × ℤ => (b, r)) ∧
+        ∀ q ∈ Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b),
+          F q.2.1 - F q.2.2 = F b.2 - F b.1 := by
+      constructor
+      · intro q hq
+        obtain ⟨hqQ, hqb⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, hsum⟩ := Finset.mem_filter.mp hqQ
+        have hq2 : q.2 ∈ A.product A := by
+          have h := (Finset.mem_filter.mp hqQ).1
+          exact (Finset.mem_product.mp h).2
+        exact Finset.mem_image.mpr ⟨q.2, hq2, by rw [← hqb]⟩
+      · intro q hq
+        obtain ⟨hqQ, hqb⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, hsum⟩ := Finset.mem_filter.mp hqQ
+        rw [hqb] at hsum
+        linarith
+    -- injectivity of `q ↦ q.2` on the fibre, then compare with the difference fibre at `b`
+    have hinj : ∀ q ∈ Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b),
+        ∀ r ∈ Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b), q.2 = r.2 → q = r := by
+      intro q hq r hr hqr
+      obtain ⟨-, hqb⟩ := Finset.mem_filter.mp hq
+      obtain ⟨-, hrb⟩ := Finset.mem_filter.mp hr
+      have h1 : q.1 = r.1 := by rw [hqb, hrb]
+      exact Prod.ext h1 hqr
+    have hcard_eq : (Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card
+        = ((Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+            (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2)).card := by
+      rw [Finset.card_image_of_injOn]
+      intro q hq r hr hqr
+      exact hinj q hq r hr hqr
+    have hsub2 : ((Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+          (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2))
+        ⊆ (A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = F b.2 - F b.1) := by
+      intro r hr
+      obtain ⟨q, hq, hqr⟩ := Finset.mem_image.mp hr
+      obtain ⟨hqQ, hqb⟩ := Finset.mem_filter.mp hq
+      obtain ⟨-, hsum⟩ := Finset.mem_filter.mp hqQ
+      have hq2 : q.2 ∈ A.product A := by
+        have h := (Finset.mem_filter.mp hqQ).1
+        exact (Finset.mem_product.mp h).2
+      rw [← hqr]
+      refine Finset.mem_filter.mpr ⟨hq2, ?_⟩
+      rw [hqb] at hsum
+      linarith
+    calc (Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card
+        = ((Q.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+            (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2)).card := hcard_eq
+      _ ≤ ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = F b.2 - F b.1)).card :=
+          Finset.card_le_card hsub2
+      _ ≤ n := hn _
+  have hmain := Finset.card_le_mul_card_image_of_maps_to (f := fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1)
+    (s := Q) (t := A.product A) hmaps n hfib
+  have himg : (Q.image (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1)).card ≤ (A.product A).card :=
+    Finset.card_le_card (Finset.image_subset_iff.mpr hmaps)
+  have hprod : (A.product A).card = A.card ^ 2 := by
+    simp [Finset.card_product, pow_two]
+  have hprod' : (A.product A).card = A.card ^ 2 := hprod
+  calc Q.card ≤ n * (A.product A).card := hmain
+    _ = n * A.card ^ 2 := by rw [hprod']
+
+/-- **Diagonal fibre.** For a cubic with `a₃ ≠ 0`, the pairs with equal values number at
+most `3 |A|`: each `x` pairs with `y = x` plus at most the two roots of one quadratic. -/
+theorem zero_fibre_le_three (a3 a2 a1 : ℤ) (ha3 : a3 ≠ 0) (A : Finset ℤ) :
+    ((A.product A).filter (fun p : ℤ × ℤ =>
+        (a3 * p.1 ^ 3 + a2 * p.1 ^ 2 + a1 * p.1)
+          - (a3 * p.2 ^ 3 + a2 * p.2 ^ 2 + a1 * p.2) = 0)).card ≤ 3 * A.card := by
+  set Q : Finset (ℤ × ℤ) := (A.product A).filter (fun p : ℤ × ℤ =>
+      (a3 * p.1 ^ 3 + a2 * p.1 ^ 2 + a1 * p.1)
+        - (a3 * p.2 ^ 3 + a2 * p.2 ^ 2 + a1 * p.2) = 0) with hQ
+  set Qq : Finset (ℤ × ℤ) := Q.filter (fun p : ℤ × ℤ =>
+      a3 * (p.1 ^ 2 + p.1 * p.2 + p.2 ^ 2) + a2 * (p.1 * 1 + p.2) + a1 = 0) with hQq
+  have hsplit : Q ⊆ (A.image (fun x : ℤ => (x, x))) ∪ Qq := by
+    intro p hp
+    obtain ⟨hpmem, hpeq⟩ := Finset.mem_filter.mp hp
+    have hfac := cubic_difference a3 a2 a1 0 p.1 p.2
+    have hprod : (p.1 - p.2)
+        * (a3 * (p.1 ^ 2 + p.1 * p.2 + p.2 ^ 2) + a2 * (p.1 + p.2) + a1) = 0 := by
+      rw [← hfac]
+      simpa using hpeq
+    rw [Finset.mem_union]
+    rcases mul_eq_zero.mp hprod with h | h
+    · left
+      refine Finset.mem_image.mpr ⟨p.1, (Finset.mem_product.mp hpmem).1, ?_⟩
+      exact Prod.ext rfl (by linarith)
+    · right
+      refine Finset.mem_filter.mpr ⟨hp, ?_⟩
+      linear_combination h
+  have hmaps : ∀ p ∈ Qq, p.1 ∈ A := by
+    intro p hp
+    have hpQ : p ∈ Q := (Finset.mem_filter.mp hp).1
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hpQ).1).1
+  have hfib : ∀ x ∈ A, (Qq.filter (fun p : ℤ × ℤ => p.1 = x)).card ≤ 2 := by
+    intro x hx
+    set F : Finset (ℤ × ℤ) := Qq.filter (fun p : ℤ × ℤ => p.1 = x) with hF
+    set Y : Finset ℤ := F.image (fun p : ℤ × ℤ => p.2) with hY
+    have hYroots : ∀ y ∈ Y,
+        a3 * y ^ 2 + (a3 * x + a2) * y + (a3 * x ^ 2 + a2 * x + a1) = 0 := by
+      intro y hy
+      obtain ⟨p, hpF, hpy⟩ := Finset.mem_image.mp hy
+      obtain ⟨hpQq, hpx⟩ := Finset.mem_filter.mp hpF
+      obtain ⟨-, hpq⟩ := Finset.mem_filter.mp hpQq
+      have hp2 : p.2 = y := hpy
+      rw [hpx, hp2] at hpq
+      linear_combination hpq
+    have hYcard : Y.card ≤ 2 := quad_roots_card_le_two ha3 Y hYroots
+    have hFY : F.card ≤ Y.card := by
+      refine Finset.card_le_card_of_injOn (fun p : ℤ × ℤ => p.2) ?_ ?_
+      · intro p hp
+        exact Finset.mem_image.mpr ⟨p, hp, rfl⟩
+      · intro p hp q hq hpq
+        obtain ⟨-, hpx⟩ := Finset.mem_filter.mp hp
+        obtain ⟨-, hqx⟩ := Finset.mem_filter.mp hq
+        have h1 : p.1 = q.1 := by rw [hpx, hqx]
+        have h2 : p.2 = q.2 := by simpa using hpq
+        exact Prod.ext h1 h2
+    exact le_trans hFY hYcard
+  have hQq : Qq.card ≤ 2 * A.card :=
+    Finset.card_le_mul_card_image_of_maps_to (f := fun p : ℤ × ℤ => p.1)
+      (s := Qq) (t := A) hmaps 2 hfib
+  have hdiag : (A.image (fun x : ℤ => (x, x))).card ≤ A.card := Finset.card_image_le
+  calc Q.card ≤ ((A.image (fun x : ℤ => (x, x))) ∪ Qq).card := Finset.card_le_card hsplit
+    _ ≤ (A.image (fun x : ℤ => (x, x))).card + Qq.card := Finset.card_union_le _ _
+    _ ≤ A.card + 2 * A.card := Nat.add_le_add hdiag hQq
+    _ = 3 * A.card := by ring
+
+/-- **Fourth moment, combinatorial closure.** Off-diagonal fibres bounded by `n₁` and the
+diagonal fibre bounded by `3 |A|` together give `(9 + n₁) |A|²` quadruples. -/
+theorem fourth_count_split (F : ℤ → ℤ) (A : Finset ℤ) (n1 : ℕ)
+    (hfib : ∀ h : ℤ, h ≠ 0 → ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = h)).card ≤ n1)
+    (hzero : ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = 0)).card ≤ 3 * A.card) :
+    ((((A.product A).product (A.product A)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => F q.1.1 + F q.2.1 = F q.1.2 + F q.2.2))).card
+      ≤ (9 + n1) * A.card ^ 2 := by
+  set Q : Finset ((ℤ × ℤ) × (ℤ × ℤ)) := ((A.product A).product (A.product A)).filter
+    (fun q : (ℤ × ℤ) × (ℤ × ℤ) => F q.1.1 + F q.2.1 = F q.1.2 + F q.2.2) with hQ
+  set SA : Finset (ℤ × ℤ) := (A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = 0) with hSA
+  set Q0 : Finset ((ℤ × ℤ) × (ℤ × ℤ)) := Q.filter
+    (fun q : (ℤ × ℤ) × (ℤ × ℤ) => F q.1.1 - F q.1.2 = 0) with hQ0
+  set Qn : Finset ((ℤ × ℤ) × (ℤ × ℤ)) := Q.filter
+    (fun q : (ℤ × ℤ) × (ℤ × ℤ) => ¬ (F q.1.1 - F q.1.2 = 0)) with hQn
+  have hcover : Q.card ≤ Q0.card + Qn.card := by
+    have : Q = Q0 ∪ Qn := by
+      ext q
+      simp only [hQ0, hQn, Finset.mem_union, Finset.mem_filter]
+      tauto
+    rw [this]
+    exact Finset.card_union_le _ _
+  -- diagonal part
+  have hQ0le : Q0.card ≤ (3 * A.card) ^ 2 := by
+    have hsub : Q0 ⊆ SA.product SA := by
+      intro q hq
+      obtain ⟨hqQ, hq0⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hqmem, hqsum⟩ := Finset.mem_filter.mp hqQ
+      have h1 : q.1 ∈ A.product A := (Finset.mem_product.mp hqmem).1
+      have h2 : q.2 ∈ A.product A := (Finset.mem_product.mp hqmem).2
+      refine Finset.mem_product.mpr ⟨?_, ?_⟩
+      · exact Finset.mem_filter.mpr ⟨h1, hq0⟩
+      · refine Finset.mem_filter.mpr ⟨h2, ?_⟩
+        linarith
+    calc Q0.card ≤ (SA.product SA).card := Finset.card_le_card hsub
+      _ = SA.card * SA.card := Finset.card_product SA SA
+      _ ≤ (3 * A.card) * (3 * A.card) := Nat.mul_le_mul hzero hzero
+      _ = (3 * A.card) ^ 2 := by ring
+  -- off-diagonal part
+  have hQnle : Qn.card ≤ n1 * A.card ^ 2 := by
+    have hmaps : ∀ q ∈ Qn, q.1 ∈ A.product A := by
+      intro q hq
+      have hqQ : q ∈ Q := (Finset.mem_filter.mp hq).1
+      exact (Finset.mem_product.mp (Finset.mem_filter.mp hqQ).1).1
+    have hfib' : ∀ b ∈ A.product A, (Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card
+        ≤ n1 := by
+      intro b hb
+      have hsub : (Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+          (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2)
+          ⊆ (A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = F b.2 - F b.1) := by
+        intro r hr
+        obtain ⟨q, hq, hqr⟩ := Finset.mem_image.mp hr
+        obtain ⟨hqQ, hqb⟩ := Finset.mem_filter.mp hq
+        obtain ⟨hqQ0, hqne⟩ := Finset.mem_filter.mp hqQ
+        obtain ⟨hqmem, hqsum⟩ := Finset.mem_filter.mp hqQ0
+        have hq2 : q.2 ∈ A.product A := (Finset.mem_product.mp hqmem).2
+        have hne : F b.2 - F b.1 ≠ 0 := by
+          rw [hqb] at hqne
+          intro h0
+          exact hqne (by linarith)
+        rw [← hqr]
+        refine Finset.mem_filter.mpr ⟨hq2, ?_⟩
+        rw [hqb] at hqsum
+        linarith
+      have hinj : ∀ q ∈ Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b),
+          ∀ r ∈ Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b),
+          (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2) q = (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2) r → q = r := by
+        intro q hq r hr hqr
+        obtain ⟨-, hqb⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, hrb⟩ := Finset.mem_filter.mp hr
+        have h1 : q.1 = r.1 := by rw [hqb, hrb]
+        exact Prod.ext h1 hqr
+      have hcard_eq : (Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card
+          = ((Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+              (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2)).card := by
+        rw [Finset.card_image_of_injOn hinj]
+      rcases eq_or_ne (F b.2 - F b.1) 0 with hbz | hbne
+      · have hsub0 : (Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b))
+            ⊆ (∅ : Finset ((ℤ × ℤ) × (ℤ × ℤ))) := by
+          intro q hq
+          obtain ⟨hqQ, hqb⟩ := Finset.mem_filter.mp hq
+          obtain ⟨hqQ0, hqne⟩ := Finset.mem_filter.mp hqQ
+          obtain ⟨-, hqsum⟩ := Finset.mem_filter.mp hqQ0
+          rw [hqb] at hqsum hqne
+          exact absurd (by linarith : F b.1 - F b.2 = 0) hqne
+        have hle0 := Finset.card_le_card hsub0
+        simp only [Finset.card_empty] at hle0
+        omega
+      · calc (Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).card
+            = ((Qn.filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 = b)).image
+                (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2)).card := hcard_eq
+          _ ≤ ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = F b.2 - F b.1)).card :=
+              Finset.card_le_card hsub
+          _ ≤ n1 := hfib _ hbne
+    have hmain := Finset.card_le_mul_card_image_of_maps_to
+      (f := fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1) (s := Qn) (t := A.product A) hmaps n1 hfib'
+    calc Qn.card ≤ n1 * (A.product A).card := hmain
+      _ = n1 * A.card ^ 2 := by
+        rw [show (A.product A).card = A.card * A.card from Finset.card_product A A]
+        ring
+  calc Q.card ≤ Q0.card + Qn.card := hcover
+    _ ≤ (3 * A.card) ^ 2 + n1 * A.card ^ 2 := Nat.add_le_add hQ0le hQnle
+    _ = (9 + n1) * A.card ^ 2 := by ring
+
+/-- **Value bound.** A cubic evaluated at `|x| ≤ M` is at most `S · M³`. -/
+lemma cubval_le (a3 a2 a1 : ℤ) (M : ℕ) (hM : 1 ≤ M) (x : ℤ) (hx : |(x : ℝ)| ≤ (M : ℝ)) :
+    |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+      ≤ (|(a3 : ℝ)| + |(a2 : ℝ)| + |(a1 : ℝ)|) * (M : ℝ) ^ 3 := by
+  have hx0 : (0 : ℝ) ≤ |(x : ℝ)| := abs_nonneg _
+  have hM0 : (0 : ℝ) ≤ (M : ℝ) := Nat.cast_nonneg M
+  have hM1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
+  have h2 : |(x : ℝ)| ^ 2 ≤ (M : ℝ) ^ 2 := by nlinarith
+  have h3 : |(x : ℝ)| ^ 3 ≤ (M : ℝ) ^ 3 := by nlinarith
+  have e1 : |(a3 : ℝ) * (x : ℝ) ^ 3| = |(a3 : ℝ)| * |(x : ℝ)| ^ 3 := by
+    rw [abs_mul, abs_pow]
+  have e2 : |(a2 : ℝ) * (x : ℝ) ^ 2| = |(a2 : ℝ)| * |(x : ℝ)| ^ 2 := by
+    rw [abs_mul, abs_pow]
+  have e3 : |(a1 : ℝ) * (x : ℝ)| = |(a1 : ℝ)| * |(x : ℝ)| := abs_mul _ _
+  have hsum : |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+      ≤ |(a3 : ℝ) * (x : ℝ) ^ 3| + |(a2 : ℝ) * (x : ℝ) ^ 2| + |(a1 : ℝ) * (x : ℝ)| := by
+    have ht1 := abs_add_le ((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2)
+      ((a1 : ℝ) * (x : ℝ))
+    have ht2 := abs_add_le ((a3 : ℝ) * (x : ℝ) ^ 3) ((a2 : ℝ) * (x : ℝ) ^ 2)
+    linarith
+  have hb1 : |(a1 : ℝ)| * |(x : ℝ)| ≤ |(a1 : ℝ)| * (M : ℝ) :=
+    mul_le_mul_of_nonneg_left hx (abs_nonneg _)
+  have hb2 : |(a2 : ℝ)| * |(x : ℝ)| ^ 2 ≤ |(a2 : ℝ)| * (M : ℝ) ^ 2 :=
+    mul_le_mul_of_nonneg_left h2 (abs_nonneg _)
+  have hb3 : |(a3 : ℝ)| * |(x : ℝ)| ^ 3 ≤ |(a3 : ℝ)| * (M : ℝ) ^ 3 :=
+    mul_le_mul_of_nonneg_left h3 (abs_nonneg _)
+  have hM2 : (M : ℝ) ^ 2 ≤ (M : ℝ) ^ 3 := by nlinarith
+  have hM3 : (M : ℝ) ≤ (M : ℝ) ^ 3 := by nlinarith
+  calc |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+      ≤ |(a3 : ℝ) * (x : ℝ) ^ 3| + |(a2 : ℝ) * (x : ℝ) ^ 2| + |(a1 : ℝ) * (x : ℝ)| := hsum
+    _ = |(a3 : ℝ)| * |(x : ℝ)| ^ 3 + |(a2 : ℝ)| * |(x : ℝ)| ^ 2 + |(a1 : ℝ)| * |(x : ℝ)| := by
+        rw [e1, e2, e3]
+    _ ≤ |(a3 : ℝ)| * (M : ℝ) ^ 3 + |(a2 : ℝ)| * (M : ℝ) ^ 3 + |(a1 : ℝ)| * (M : ℝ) ^ 3 := by
+        have h1' : |(a1 : ℝ)| * (M : ℝ) ≤ |(a1 : ℝ)| * (M : ℝ) ^ 3 :=
+          mul_le_mul_of_nonneg_left hM3 (abs_nonneg _)
+        have h2' : |(a2 : ℝ)| * (M : ℝ) ^ 2 ≤ |(a2 : ℝ)| * (M : ℝ) ^ 3 :=
+          mul_le_mul_of_nonneg_left hM2 (abs_nonneg _)
+        linarith [hb1, hb2, hb3, h1', h2']
+    _ = (|(a3 : ℝ)| + |(a2 : ℝ)| + |(a1 : ℝ)|) * (M : ℝ) ^ 3 := by ring
+
+/-- `((h.natAbs : ℕ) : ℝ) = |(h : ℝ)|`. -/
+lemma natAbs_cast_real (h : ℤ) : ((h.natAbs : ℕ) : ℝ) = |(h : ℝ)| := by
+  simp
+
+/-- The fourth-moment configuration set: `F a + F b = F c + F d` for
+`F x = a₃x³ + a₂x² + a₁x`. -/
+noncomputable def quadSet (a3 a2 a1 : ℤ) (A : Finset ℤ) : Finset ((ℤ × ℤ) × (ℤ × ℤ)) :=
+  ((A.product A).product (A.product A)).filter
+    (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+      (a3 * q.1.1 ^ 3 + a2 * q.1.1 ^ 2 + a1 * q.1.1)
+        + (a3 * q.2.1 ^ 3 + a2 * q.2.1 ^ 2 + a1 * q.2.1)
+      = (a3 * q.1.2 ^ 3 + a2 * q.1.2 ^ 2 + a1 * q.1.2)
+        + (a3 * q.2.2 ^ 3 + a2 * q.2.2 ^ 2 + a1 * q.2.2))
+
+/-- **Fourth moment for cubics.** `E₄ ≪ M^ε |A|²`. -/
+theorem fourth_moment_le (a3 a2 a1 : ℤ) (ha3 : a3 ≠ 0) (A : Finset ℤ) (M : ℕ)
+    (hM : 1 ≤ M) (hA : ∀ a ∈ A, |(a : ℝ)| ≤ (M : ℝ)) (ε : ℝ) (hε : 0 < ε) :
+    ∃ C : ℝ, 0 < C ∧
+      ((quadSet a3 a2 a1 A).card : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by
+  set F : ℤ → ℤ := fun x => a3 * x ^ 3 + a2 * x ^ 2 + a1 * x with hF
+  set Sn : ℕ := a3.natAbs + a2.natAbs + a1.natAbs with hSn
+  set Sm : ℝ := (Sn : ℝ) with hSm
+  have hSmeq : Sm = |(a3 : ℝ)| + |(a2 : ℝ)| + |(a1 : ℝ)| := by
+    rw [hSm, hSn]
+    push_cast
+    rw [← natAbs_cast_real a3, ← natAbs_cast_real a2, ← natAbs_cast_real a1]
+    try ring
+  set Hn : ℕ := 2 * Sn * M ^ 3 + 1 with hHn
+  set δ : ℝ := ε / 3 with hδdef
+  have hδ : 0 < δ := by
+    rw [hδdef]; positivity
+  have hδε : 3 * δ = ε := by
+    rw [hδdef]; ring
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := DivisorBound.tau_le_rpow δ hδ
+  set n1 : ℕ := Nat.ceil (4 * Cτ * (Hn : ℝ) ^ δ) with hn1
+  have hval : ∀ x ∈ A, ∀ y ∈ A, abs ((F x : ℝ) - (F y : ℝ)) ≤ 2 * Sm * (M : ℝ) ^ 3 := by
+    intro x hx y hy
+    have h1 : |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+        ≤ Sm * (M : ℝ) ^ 3 := by
+      rw [hSmeq]
+      exact cubval_le a3 a2 a1 M hM x (hA x hx)
+    have h2 : |(a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ)|
+        ≤ Sm * (M : ℝ) ^ 3 := by
+      rw [hSmeq]
+      exact cubval_le a3 a2 a1 M hM y (hA y hy)
+    have hcast : (F x : ℝ) - (F y : ℝ)
+        = ((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ))
+          - ((a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ)) := by
+      simp only [hF]; push_cast; ring
+    rw [hcast]
+    have h3 : |((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ))
+        - ((a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ))|
+        ≤ |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+          + |(a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ)| := by
+      have h := abs_add_le ((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ))
+        (-((a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ)))
+      rw [abs_neg] at h
+      calc |((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ))
+            - ((a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ))|
+          = |((a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ))
+            + -((a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ))| := by
+              rw [sub_eq_add_neg]
+        _ ≤ |(a3 : ℝ) * (x : ℝ) ^ 3 + (a2 : ℝ) * (x : ℝ) ^ 2 + (a1 : ℝ) * (x : ℝ)|
+            + |(a3 : ℝ) * (y : ℝ) ^ 3 + (a2 : ℝ) * (y : ℝ) ^ 2 + (a1 : ℝ) * (y : ℝ)| := h
+    linarith
+  have hfib : ∀ h : ℤ, h ≠ 0 →
+      ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = h)).card ≤ n1 := by
+    intro h hh
+    set P := (A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = h) with hP
+    rcases P.eq_empty_or_nonempty with hem | ⟨p, hp⟩
+    · rw [hem]; simp
+    · obtain ⟨hpmem, hpeq⟩ := Finset.mem_filter.mp hp
+      have hp1 : p.1 ∈ A := (Finset.mem_product.mp hpmem).1
+      have hp2 : p.2 ∈ A := (Finset.mem_product.mp hpmem).2
+      have hbnd := hval p.1 hp1 p.2 hp2
+      have hhabs : ((h.natAbs : ℕ) : ℝ) ≤ 2 * Sm * (M : ℝ) ^ 3 := by
+        rw [natAbs_cast_real]
+        have hcast2 : (h : ℝ) = (F p.1 : ℝ) - (F p.2 : ℝ) := by
+          rw [← hpeq]; push_cast; ring
+        rw [hcast2]
+        exact hbnd
+      have hHle : 2 * Sm * (M : ℝ) ^ 3 ≤ (Hn : ℝ) := by
+        rw [hHn, hSm]
+        push_cast
+        nlinarith [Nat.cast_nonneg (α := ℝ) Sn, Nat.cast_nonneg (α := ℝ) M]
+      have hle1 : (P.card : ℝ) ≤ 4 * (h.natAbs.divisors.card : ℝ) := by
+        have hdc := diff_count_le a3 a2 a1 0 ha3 A h hh
+        have hPc : P.card ≤ 4 * h.natAbs.divisors.card := by
+          simpa [hP, hF] using hdc
+        exact_mod_cast hPc
+      have hle2 : (h.natAbs.divisors.card : ℝ) ≤ Cτ * ((h.natAbs : ℕ) : ℝ) ^ δ :=
+        hCτ h.natAbs (by
+          have : 0 < h.natAbs := Int.natAbs_pos.mpr hh
+          omega)
+      have hle3 : ((h.natAbs : ℕ) : ℝ) ^ δ ≤ (Hn : ℝ) ^ δ :=
+        Real.rpow_le_rpow (by positivity) (le_trans hhabs hHle) hδ.le
+      have hmain : (P.card : ℝ) ≤ 4 * Cτ * (Hn : ℝ) ^ δ := by
+        have h4 : (0 : ℝ) < 4 * Cτ := by positivity
+        calc (P.card : ℝ) ≤ 4 * (h.natAbs.divisors.card : ℝ) := hle1
+          _ ≤ 4 * (Cτ * ((h.natAbs : ℕ) : ℝ) ^ δ) := by linarith
+          _ ≤ 4 * Cτ * (Hn : ℝ) ^ δ := by
+              have := mul_le_mul_of_nonneg_left hle3 h4.le
+              linarith
+      have hceil : (P.card : ℝ) ≤ (n1 : ℝ) := by
+        have hc : 4 * Cτ * (Hn : ℝ) ^ δ ≤ (n1 : ℝ) := by
+          rw [hn1]; exact Nat.le_ceil _
+        linarith
+      exact_mod_cast hceil
+  have hzero : ((A.product A).filter (fun p : ℤ × ℤ => F p.1 - F p.2 = 0)).card ≤ 3 * A.card := by
+    simpa [hF] using zero_fibre_le_three a3 a2 a1 ha3 A
+  have hQ := fourth_count_split F A n1 hfib hzero
+  have hQsimp : (quadSet a3 a2 a1 A).card ≤ (9 + n1) * A.card ^ 2 := by
+    simpa [quadSet, hF] using hQ
+  have hMeps : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow (by exact_mod_cast hM) hε.le
+  have hHn_bound : (Hn : ℝ) ^ δ ≤ ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by
+    have hHn2 : Hn ≤ (2 * Sn + 1) * M ^ 3 := by
+      rw [hHn]
+      have h1 : 1 ≤ M ^ 3 := Nat.one_le_pow 3 M (by omega)
+      nlinarith
+    have hstep1 : (Hn : ℝ) ≤ ((2 * Sn + 1 : ℕ) : ℝ) * (M : ℝ) ^ 3 := by
+      have hc : (Hn : ℝ) ≤ (((2 * Sn + 1) * M ^ 3 : ℕ) : ℝ) := by exact_mod_cast hHn2
+      calc (Hn : ℝ) ≤ (((2 * Sn + 1) * M ^ 3 : ℕ) : ℝ) := hc
+        _ = ((2 * Sn + 1 : ℕ) : ℝ) * (M : ℝ) ^ 3 := by push_cast; ring
+    calc (Hn : ℝ) ^ δ ≤ (((2 * Sn + 1 : ℕ) : ℝ) * (M : ℝ) ^ 3) ^ δ :=
+          Real.rpow_le_rpow (by positivity) hstep1 hδ.le
+      _ = ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * ((M : ℝ) ^ 3) ^ δ :=
+          Real.mul_rpow (by positivity) (by positivity)
+      _ = ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by
+          rw [← Real.rpow_natCast (x := (M : ℝ)) (n := 3)]
+          rw [← Real.rpow_mul (by positivity)]
+          have h3d : ((3 : ℕ) : ℝ) * δ = ε := by
+            have h3 : ((3 : ℕ) : ℝ) = (3 : ℝ) := by norm_num
+            rw [h3]
+            exact hδε
+          rw [h3d]
+  refine ⟨10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ, by positivity, ?_⟩
+  have h9n : ((9 + n1 : ℕ) : ℝ) ≤ (10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ) * (M : ℝ) ^ ε := by
+    have hc : (n1 : ℝ) ≤ 4 * Cτ * (Hn : ℝ) ^ δ + 1 := by
+      have hge : ((Nat.ceil (4 * Cτ * (Hn : ℝ) ^ δ) : ℕ) : ℝ) ≤ 4 * Cτ * (Hn : ℝ) ^ δ + 1 := by
+        have hlt := Nat.ceil_lt_add_one (show (0:ℝ) ≤ 4 * Cτ * (Hn : ℝ) ^ δ by positivity)
+        linarith
+      simpa [hn1] using hge
+    have s1 : ((9 + n1 : ℕ) : ℝ) ≤ 10 + 4 * Cτ * (Hn : ℝ) ^ δ := by
+      push_cast
+      linarith
+    have s2 : 4 * Cτ * (Hn : ℝ) ^ δ
+        ≤ 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by
+      calc 4 * Cτ * (Hn : ℝ) ^ δ
+          ≤ 4 * Cτ * (((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε) :=
+            mul_le_mul_of_nonneg_left hHn_bound (by positivity)
+        _ = 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by ring
+    have s3 : 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ
+        ≤ 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by
+      calc 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ
+          = 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * 1 := by ring
+        _ ≤ 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε :=
+            mul_le_mul_of_nonneg_left hMeps (by positivity)
+    have s4 : ((9 + n1 : ℕ) : ℝ)
+        ≤ 10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := by linarith
+    calc ((9 + n1 : ℕ) : ℝ)
+        ≤ 10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ * (M : ℝ) ^ ε := s4
+      _ ≤ (10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ) * (M : ℝ) ^ ε := by
+          have hA : (0:ℝ) ≤ 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ := by positivity
+          nlinarith [hMeps, hA]
+  have hcast : ((quadSet a3 a2 a1 A).card : ℝ)
+      ≤ ((9 + n1 : ℕ) : ℝ) * (A.card : ℝ) ^ 2 := by
+    have h1 : ((((9 + n1) * A.card ^ 2 : ℕ)) : ℝ) = ((9 + n1 : ℕ) : ℝ) * (A.card : ℝ) ^ 2 := by
+      push_cast; ring
+    rw [← h1]
+    exact_mod_cast hQsimp
+  calc ((quadSet a3 a2 a1 A).card : ℝ)
+      ≤ ((9 + n1 : ℕ) : ℝ) * (A.card : ℝ) ^ 2 := hcast
+    _ ≤ ((10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ) * (M : ℝ) ^ ε) * (A.card : ℝ) ^ 2 :=
+        mul_le_mul_of_nonneg_right h9n (by positivity)
+    _ = (10 + 4 * Cτ * ((2 * Sn + 1 : ℕ) : ℝ) ^ δ) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by ring
+
+/-- **Hadamard injectivity.** A quadruple is determined by its sum and its three
+difference coordinates; the proof uses the quadratic Hadamard identity applied to the
+difference, so no division by `4` is needed. -/
+lemma hadamard_inj {a b c d a' b' c' d' : ℤ}
+    (hSsum : a + b + c + d = a' + b' + c' + d')
+    (hSS : hS a b c d = hS a' b' c' d')
+    (hUU : hU a b c d = hU a' b' c' d')
+    (hVV : hV a b c d = hV a' b' c' d')
+    (hWW : hW a b c d = hW a' b' c' d') :
+    a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
+  have hSS' : a + b + c + d = a' + b' + c' + d' := hSS
+  have hUU' : a - b + c - d = a' - b' + c' - d' := hUU
+  have hVV' : a + b - c - d = a' + b' - c' - d' := hVV
+  have hWW' : a - b - c + d = a' - b' - c' + d' := hWW
+  have hS0 : hS (a - a') (b - b') (c - c') (d - d') = 0 := by
+    show (a - a') + (b - b') + (c - c') + (d - d') = 0
+    linarith
+  have hU0 : hU (a - a') (b - b') (c - c') (d - d') = 0 := by
+    show (a - a') - (b - b') + (c - c') - (d - d') = 0
+    linarith
+  have hV0 : hV (a - a') (b - b') (c - c') (d - d') = 0 := by
+    show (a - a') + (b - b') - (c - c') - (d - d') = 0
+    linarith
+  have hW0 : hW (a - a') (b - b') (c - c') (d - d') = 0 := by
+    show (a - a') - (b - b') - (c - c') + (d - d') = 0
+    linarith
+  have hsq := hadamard_sq (a - a') (b - b') (c - c') (d - d')
+  rw [hS0, hU0, hV0, hW0] at hsq
+  have hzero : (a - a') ^ 2 + (b - b') ^ 2 + (c - c') ^ 2 + (d - d') ^ 2 = 0 := by linarith
+  have p1 := sq_nonneg (a - a')
+  have p2 := sq_nonneg (b - b')
+  have p3 := sq_nonneg (c - c')
+  have p4 := sq_nonneg (d - d')
+  have s1 : (a - a') ^ 2 = 0 := by linarith
+  have s2 : (b - b') ^ 2 = 0 := by linarith
+  have s3 : (c - c') ^ 2 = 0 := by linarith
+  have s4 : (d - d') ^ 2 = 0 := by linarith
+  have e1 : a - a' = 0 := (pow_eq_zero_iff (by norm_num : (2:ℕ) ≠ 0)).mp s1
+  have e2 : b - b' = 0 := (pow_eq_zero_iff (by norm_num : (2:ℕ) ≠ 0)).mp s2
+  have e3 : c - c' = 0 := (pow_eq_zero_iff (by norm_num : (2:ℕ) ≠ 0)).mp s3
+  have e4 : d - d' = 0 := (pow_eq_zero_iff (by norm_num : (2:ℕ) ≠ 0)).mp s4
+  exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+/-- With `S = ∑ x`, `Q = ∑ x²` and `U,V,W` the Hadamard differences:
+`U² + V² + W² = 4Q - S²`. -/
+lemma hadamard_quad (a b c d : ℤ) :
+    hU a b c d ^ 2 + hV a b c d ^ 2 + hW a b c d ^ 2
+      = 4 * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) - hS a b c d ^ 2 := by
+  have := hadamard_sq a b c d
+  linarith
+
+/-- With `S = ∑ x`, `Q = ∑ x²`, `T = ∑ x³` and `U,V,W` the Hadamard differences:
+`3 * U * V * W = 8T - 6 S Q + S³`. Both sides are polynomial in the four entries, so
+this is pure algebra once the Hadamard coordinates are unfolded. -/
+lemma hadamard_cubic (a b c d : ℤ) :
+    3 * (hU a b c d * hV a b c d * hW a b c d)
+      = 8 * (a ^ 3 + b ^ 3 + c ^ 3 + d ^ 3)
+        - 6 * hS a b c d * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) + hS a b c d ^ 3 := by
+  show 3 * ((a - b + c - d) * (a + b - c - d) * (a - b - c + d))
+      = 8 * (a ^ 3 + b ^ 3 + c ^ 3 + d ^ 3)
+        - 6 * (a + b + c + d) * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) + (a + b + c + d) ^ 3
+  ring
+
+/-- The Hadamard triple `(U,V,W)` of a quadruple. -/
+def hadTriple (a b c d : ℤ) : ℤ × ℤ × ℤ := (hU a b c d, hV a b c d, hW a b c d)
+
+/-- The Hadamard triple is injective on quadruples of fixed sum. -/
+lemma hadTriple_inj {a b c d a' b' c' d' : ℤ}
+    (hSsum : a + b + c + d = a' + b' + c' + d')
+    (htriple : hadTriple a b c d = hadTriple a' b' c' d') :
+    a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
+  have hUe : hU a b c d = hU a' b' c' d' := by
+    have := congrArg Prod.fst htriple
+    simpa [hadTriple] using this
+  have hVe : hV a b c d = hV a' b' c' d' := by
+    have := congrArg (fun p : ℤ × ℤ × ℤ => p.2.1) htriple
+    simpa [hadTriple] using this
+  have hWe : hW a b c d = hW a' b' c' d' := by
+    have := congrArg (fun p : ℤ × ℤ × ℤ => p.2.2) htriple
+    simpa [hadTriple] using this
+  exact hadamard_inj hSsum hSsum hUe hVe hWe
+
+/-- **Step 4 (fibre → Hadamard triples).** Quadruples with prescribed `(S,Q,T)` inject into
+any finite set of Hadamard triples that contains their `(U,V,W)`. -/
+theorem fibre_card_le_of_forall_mem (A : Finset ℤ) (S Q T : ℤ) (D : Finset (ℤ × ℤ × ℤ))
+    (hD : ∀ x : Fin 4 → ℤ, x ∈ Fintype.piFinset (fun _ : Fin 4 => A) →
+        x 0 + x 1 + x 2 + x 3 = S →
+        (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q →
+        (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T →
+        hadTriple (x 0) (x 1) (x 2) (x 3) ∈ D) :
+    ((Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+        x 0 + x 1 + x 2 + x 3 = S
+        ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+        ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T)).card ≤ D.card := by
+  set F := (Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+      x 0 + x 1 + x 2 + x 3 = S
+      ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+      ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T) with hF
+  have hinj : ∀ x ∈ F, ∀ y ∈ F,
+      hadTriple (x 0) (x 1) (x 2) (x 3) = hadTriple (y 0) (y 1) (y 2) (y 3) → x = y := by
+    intro x hx y hy hxy
+    obtain ⟨-, hxS, -, -⟩ := Finset.mem_filter.mp hx
+    obtain ⟨-, hyS, -, -⟩ := Finset.mem_filter.mp hy
+    obtain ⟨e0, e1, e2, e3⟩ := hadTriple_inj (by linarith : x 0 + x 1 + x 2 + x 3
+      = y 0 + y 1 + y 2 + y 3) hxy
+    funext i
+    fin_cases i
+    · exact e0
+    · exact e1
+    · exact e2
+    · exact e3
+  have himg : F.image (fun x : Fin 4 → ℤ => hadTriple (x 0) (x 1) (x 2) (x 3)) ⊆ D := by
+    intro uvw huvw
+    obtain ⟨x, hxF, rfl⟩ := Finset.mem_image.mp huvw
+    obtain ⟨hxmem, hxS, hxQ, hxT⟩ := Finset.mem_filter.mp hxF
+    exact hD x hxmem hxS hxQ hxT
+  calc F.card = (F.image (fun x : Fin 4 → ℤ => hadTriple (x 0) (x 1) (x 2) (x 3))).card :=
+        (Finset.card_image_of_injOn hinj).symm
+    _ ≤ D.card := Finset.card_le_card himg
+
+/-- **Step 5 ingredients.** In a solution of `3UVW = K` the last coordinate divides `K`. -/
+lemma uvw_W_dvd (U V W K : ℤ) (h : 3 * (U * V * W) = K) : W ∣ K :=
+  ⟨3 * (U * V), by rw [← h]; ring⟩
+
+/-- **Step 5 ingredients.** With `W ≠ 0` fixed, the product `UV` is determined. -/
+lemma uvw_prod_eq (U V U' V' W K : ℤ) (hW : W ≠ 0)
+    (h : 3 * (U * V * W) = K) (h' : 3 * (U' * V' * W) = K) : U * V = U' * V' := by
+  have h3W : (3 : ℤ) * W ≠ 0 := mul_ne_zero (by norm_num) hW
+  have key : (3 * W) * (U * V) = (3 * W) * (U' * V') := by
+    have e1 : (3 * W) * (U * V) = 3 * (U * V * W) := by ring
+    have e2 : (3 * W) * (U' * V') = 3 * (U' * V' * W) := by ring
+    rw [e1, e2, h, h']
+  exact mul_left_cancel₀ h3W key
+
+/-- **Step 5 ingredients.** With `W ≠ 0` and `K ≠ 0`, every `U` in a solution is nonzero. -/
+lemma uvw_U_ne_zero (U V W K : ℤ) (hW : W ≠ 0) (hK : K ≠ 0)
+    (h : 3 * (U * V * W) = K) : U ≠ 0 := by
+  rintro rfl
+  apply hK
+  rw [← h]
+  ring
+
+/-- **Step 5, non-degenerate branch.** With `K ≠ 0`, the triples satisfying
+`U²+V²+W² = R` and `3UVW = K` number at most `8 τ(|K|)`:
+`W` divides `K`; on a `W`-fibre `UV` is constant and `U ≠ 0`, so `U` determines the point;
+and `U²` is a root of the fixed quadratic `y² - (R-W²) y + (UV)² = 0`. -/
+theorem uvw_card_le_of_ne_zero (D : Finset (ℤ × ℤ × ℤ)) (R K : ℤ) (hK : K ≠ 0)
+    (hD : ∀ uvw ∈ D, uvw.1 ^ 2 + uvw.2.1 ^ 2 + uvw.2.2 ^ 2 = R
+      ∧ 3 * (uvw.1 * uvw.2.1 * uvw.2.2) = K) :
+    D.card ≤ 8 * K.natAbs.divisors.card := by
+  obtain ⟨SD, hSDcard, hSDmem⟩ := int_dvd_le K.natAbs (Int.natAbs_pos.mpr hK)
+  have hWmem : ∀ p ∈ D, p.2.2 ∈ SD := by
+    intro p hp
+    obtain ⟨-, hpK⟩ := hD p hp
+    have hdvd : p.2.2 ∣ K := uvw_W_dvd p.1 p.2.1 p.2.2 K hpK
+    have hdvd' : p.2.2 ∣ (K.natAbs : ℤ) := by
+      obtain h1 | h1 := Int.natAbs_eq K
+      · have h2 : (K.natAbs : ℤ) = K := h1.symm
+        rw [h2]; exact hdvd
+      · have h2 : (K.natAbs : ℤ) = -K := by linarith [h1]
+        rw [h2]; exact dvd_neg.mpr hdvd
+    exact hSDmem _ hdvd'
+  have hfib : ∀ W ∈ SD, (D.filter (fun p : ℤ × ℤ × ℤ => p.2.2 = W)).card ≤ 4 := by
+    intro W hW
+    set F := D.filter (fun p : ℤ × ℤ × ℤ => p.2.2 = W) with hF
+    rcases F.eq_empty_or_nonempty with hem | ⟨p0, hp0⟩
+    · rw [hem]; simp
+    · have hWne : W ≠ 0 := by
+        rintro rfl
+        obtain ⟨hp0D, hp0W⟩ := Finset.mem_filter.mp hp0
+        obtain ⟨-, hp0K⟩ := hD p0 hp0D
+        rw [hp0W] at hp0K
+        exact hK (by rw [← hp0K]; ring)
+      have hUVc : ∀ p ∈ F, ∀ q ∈ F, p.1 * p.2.1 = q.1 * q.2.1 := by
+        intro p hp q hq
+        obtain ⟨hpD, hpW⟩ := Finset.mem_filter.mp hp
+        obtain ⟨hqD, hqW⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, hpK⟩ := hD p hpD
+        obtain ⟨-, hqK⟩ := hD q hqD
+        rw [hpW] at hpK
+        rw [hqW] at hqK
+        exact uvw_prod_eq p.1 p.2.1 q.1 q.2.1 W K hWne hpK hqK
+      have hUne : ∀ p ∈ F, p.1 ≠ 0 := by
+        intro p hp
+        obtain ⟨hpD, hpW⟩ := Finset.mem_filter.mp hp
+        obtain ⟨-, hpK⟩ := hD p hpD
+        rw [hpW] at hpK
+        exact uvw_U_ne_zero p.1 p.2.1 W K hWne hK hpK
+      have hUinj : ∀ p ∈ F, ∀ q ∈ F, p.1 = q.1 → p = q := by
+        intro p hp q hq hpq
+        obtain ⟨-, hpW⟩ := Finset.mem_filter.mp hp
+        obtain ⟨-, hqW⟩ := Finset.mem_filter.mp hq
+        have hUV := hUVc p hp q hq
+        rw [hpq] at hUV
+        have hV : p.2.1 = q.2.1 := mul_left_cancel₀ (hUne q hq) hUV
+        refine Prod.ext hpq ?_
+        refine Prod.ext hV ?_
+        rw [hpW, hqW]
+      set S := F.image (fun p : ℤ × ℤ × ℤ => p.1) with hSdef
+      have hcard1 : F.card = S.card := (Finset.card_image_of_injOn hUinj).symm
+      set c : ℤ := p0.1 * p0.2.1 with hcdef
+      set d : ℤ := R - W ^ 2 with hddef
+      have hUVp0 : ∀ p ∈ F, p.1 * p.2.1 = c := by
+        intro p hp
+        exact hUVc p hp p0 hp0
+      have hSQ : ∀ p ∈ F, p.1 ^ 2 + p.2.1 ^ 2 = d := by
+        intro p hp
+        obtain ⟨hpD, hpW⟩ := Finset.mem_filter.mp hp
+        obtain ⟨hpQ, -⟩ := hD p hpD
+        rw [hpW] at hpQ
+        rw [hddef]
+        linarith
+      have hroot : ∀ u ∈ S, u ^ 2 * u ^ 2 + (-d) * (u ^ 2) + c ^ 2 = 0 := by
+        intro u hu
+        obtain ⟨p, hpF, hpu⟩ := Finset.mem_image.mp hu
+        have h1 := hUVp0 p hpF
+        have h2 := hSQ p hpF
+        rw [hpu] at h1 h2
+        have key : u ^ 2 * (u ^ 2 + p.2.1 ^ 2) = (u * p.2.1) ^ 2 + u ^ 4 := by ring
+        rw [h2, h1] at key
+        linarith [key]
+      set Y := S.image (fun u : ℤ => u ^ 2) with hYdef
+      have hYcard : Y.card ≤ 2 := by
+        refine quad_roots_card_le_two (a := 1) (b := -d) (c := c ^ 2) (by norm_num) Y ?_
+        intro y hy
+        obtain ⟨u, huS, hyu⟩ := Finset.mem_image.mp hy
+        rw [← hyu]
+        simpa [pow_two] using hroot u huS
+      have hfib2 : ∀ y ∈ Y, (S.filter (fun u : ℤ => u ^ 2 = y)).card ≤ 2 := by
+        intro y hy
+        set T := S.filter (fun u : ℤ => u ^ 2 = y) with hT
+        rcases T.eq_empty_or_nonempty with hem | ⟨u0, hu0⟩
+        · rw [hem]; simp
+        · have hsub : T ⊆ ({u0, -u0} : Finset ℤ) := by
+            intro u hu
+            obtain ⟨-, hu2⟩ := Finset.mem_filter.mp hu
+            obtain ⟨-, hu02⟩ := Finset.mem_filter.mp hu0
+            have hsq : u ^ 2 = u0 ^ 2 := by rw [hu2, hu02]
+            have hfac : (u - u0) * (u + u0) = 0 := by nlinarith [hsq]
+            rcases mul_eq_zero.mp hfac with h1 | h1
+            · rw [Finset.mem_insert, Finset.mem_singleton]
+              left; linarith
+            · rw [Finset.mem_insert, Finset.mem_singleton]
+              right; linarith
+          calc T.card ≤ ({u0, -u0} : Finset ℤ).card := Finset.card_le_card hsub
+            _ ≤ 2 := by
+                have hle := Finset.card_insert_le u0 ({-u0} : Finset ℤ)
+                simp only [Finset.card_singleton] at hle
+                omega
+      have hmaps : ∀ u ∈ S, u ^ 2 ∈ Y := by
+        intro u hu
+        exact Finset.mem_image.mpr ⟨u, hu, rfl⟩
+      have hScard : S.card ≤ 2 * Y.card :=
+        Finset.card_le_mul_card_image_of_maps_to hmaps 2 hfib2
+      omega
+  have hmain := Finset.card_le_mul_card_image_of_maps_to
+    (f := fun p : ℤ × ℤ × ℤ => p.2.2) (s := D) (t := SD) hWmem 4 hfib
+  calc D.card ≤ 4 * SD.card := hmain
+    _ ≤ 4 * (2 * K.natAbs.divisors.card) := Nat.mul_le_mul_left 4 hSDcard
+    _ = 8 * K.natAbs.divisors.card := by ring
+
+/-- **Interface hypothesis.** Any finite set of representations of `R` as a sum of two
+squares has at most `4 τ(|R|) + 4` elements (the classical `r₂` bound). -/
+def SumSqBound : Prop :=
+  ∀ (T : Finset (ℤ × ℤ)) (R : ℤ), (∀ p ∈ T, p.1 ^ 2 + p.2 ^ 2 = R) →
+    T.card ≤ 4 * R.natAbs.divisors.card + 4
+
+/-- The two-square counting interface is discharged by `sumSqBound`. -/
+theorem sumSqBound_holds : SumSqBound := sumSqBound
+
+/-- **Step 5, degenerate branch.** With `K = 0`, one of `U,V,W` vanishes, so the count is at
+most three two-square representation counts. -/
+theorem uvw_card_le_of_eq_zero (D : Finset (ℤ × ℤ × ℤ)) (R : ℤ)
+    (hD : ∀ uvw ∈ D, uvw.1 ^ 2 + uvw.2.1 ^ 2 + uvw.2.2 ^ 2 = R
+      ∧ 3 * (uvw.1 * uvw.2.1 * uvw.2.2) = 0) :
+    D.card ≤ 3 * (4 * R.natAbs.divisors.card + 4) := by
+  set D3 := D.filter (fun p : ℤ × ℤ × ℤ => p.2.2 = 0) with hD3
+  set D1 := D.filter (fun p : ℤ × ℤ × ℤ => p.1 = 0) with hD1
+  set D2 := D.filter (fun p : ℤ × ℤ × ℤ => p.2.1 = 0) with hD2
+  have hcover : D ⊆ D3 ∪ (D1 ∪ D2) := by
+    intro p hp
+    obtain ⟨-, hpK⟩ := hD p hp
+    have hzero : p.1 * p.2.1 * p.2.2 = 0 := by linarith [hpK]
+    rcases mul_eq_zero.mp hzero with h | h
+    · rcases mul_eq_zero.mp h with h1 | h1
+      · rw [Finset.mem_union, Finset.mem_union]
+        right; left
+        exact Finset.mem_filter.mpr ⟨hp, h1⟩
+      · rw [Finset.mem_union, Finset.mem_union]
+        right; right
+        exact Finset.mem_filter.mpr ⟨hp, h1⟩
+    · rw [Finset.mem_union]
+      left
+      exact Finset.mem_filter.mpr ⟨hp, h⟩
+  -- the three pieces
+  have h3 : D3.card ≤ 4 * R.natAbs.divisors.card + 4 := by
+    have hinj : ∀ p ∈ D3, ∀ q ∈ D3, (p.1, p.2.1) = (q.1, q.2.1) → p = q := by
+      intro p hp q hq hpq
+      obtain ⟨-, hpW⟩ := Finset.mem_filter.mp hp
+      obtain ⟨-, hqW⟩ := Finset.mem_filter.mp hq
+      obtain ⟨h1, h2⟩ := Prod.ext_iff.mp hpq
+      refine Prod.ext h1 ?_
+      refine Prod.ext h2 ?_
+      rw [hpW, hqW]
+    have himg : (D3.image (fun p : ℤ × ℤ × ℤ => (p.1, p.2.1))).card
+        ≤ 4 * R.natAbs.divisors.card + 4 := by
+      refine sumSqBound_holds _ R ?_
+      intro q hq
+      obtain ⟨p, hp, hpq⟩ := Finset.mem_image.mp hq
+      obtain ⟨hpD, hpW⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hpQ, -⟩ := hD p hpD
+      rw [hpW] at hpQ
+      rw [← hpq]
+      linarith
+    calc D3.card = (D3.image (fun p : ℤ × ℤ × ℤ => (p.1, p.2.1))).card :=
+          (Finset.card_image_of_injOn hinj).symm
+      _ ≤ 4 * R.natAbs.divisors.card + 4 := himg
+  have h1 : D1.card ≤ 4 * R.natAbs.divisors.card + 4 := by
+    have hinj : ∀ p ∈ D1, ∀ q ∈ D1, (p.2.1, p.2.2) = (q.2.1, q.2.2) → p = q := by
+      intro p hp q hq hpq
+      obtain ⟨-, hpU⟩ := Finset.mem_filter.mp hp
+      obtain ⟨-, hqU⟩ := Finset.mem_filter.mp hq
+      obtain ⟨h1, h2⟩ := Prod.ext_iff.mp hpq
+      refine Prod.ext ?_ (Prod.ext h1 h2)
+      rw [hpU, hqU]
+    have himg : (D1.image (fun p : ℤ × ℤ × ℤ => (p.2.1, p.2.2))).card
+        ≤ 4 * R.natAbs.divisors.card + 4 := by
+      refine sumSqBound_holds _ R ?_
+      intro q hq
+      obtain ⟨p, hp, hpq⟩ := Finset.mem_image.mp hq
+      obtain ⟨hpD, hpU⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hpQ, -⟩ := hD p hpD
+      rw [hpU] at hpQ
+      rw [← hpq]
+      linarith
+    calc D1.card = (D1.image (fun p : ℤ × ℤ × ℤ => (p.2.1, p.2.2))).card :=
+          (Finset.card_image_of_injOn hinj).symm
+      _ ≤ 4 * R.natAbs.divisors.card + 4 := himg
+  have h2 : D2.card ≤ 4 * R.natAbs.divisors.card + 4 := by
+    have hinj : ∀ p ∈ D2, ∀ q ∈ D2, (p.1, p.2.2) = (q.1, q.2.2) → p = q := by
+      intro p hp q hq hpq
+      obtain ⟨-, hpV⟩ := Finset.mem_filter.mp hp
+      obtain ⟨-, hqV⟩ := Finset.mem_filter.mp hq
+      obtain ⟨h1, h2⟩ := Prod.ext_iff.mp hpq
+      refine Prod.ext h1 (Prod.ext ?_ h2)
+      rw [hpV, hqV]
+    have himg : (D2.image (fun p : ℤ × ℤ × ℤ => (p.1, p.2.2))).card
+        ≤ 4 * R.natAbs.divisors.card + 4 := by
+      refine sumSqBound_holds _ R ?_
+      intro q hq
+      obtain ⟨p, hp, hpq⟩ := Finset.mem_image.mp hq
+      obtain ⟨hpD, hpV⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hpQ, -⟩ := hD p hpD
+      rw [hpV] at hpQ
+      rw [← hpq]
+      linarith
+    calc D2.card = (D2.image (fun p : ℤ × ℤ × ℤ => (p.1, p.2.2))).card :=
+          (Finset.card_image_of_injOn hinj).symm
+      _ ≤ 4 * R.natAbs.divisors.card + 4 := himg
+  calc D.card ≤ (D3 ∪ (D1 ∪ D2)).card := Finset.card_le_card hcover
+    _ ≤ D3.card + (D1.card + D2.card) := by
+        have hA := Finset.card_union_le D3 (D1 ∪ D2)
+        have hB := Finset.card_union_le D1 D2
+        omega
+    _ ≤ 3 * (4 * R.natAbs.divisors.card + 4) := by omega
+
+/-- **Step 5 (assembled).** Triples with `U²+V²+W² = R` and `3UVW = K` number at most
+`12 (τ(|K|) + τ(|R|) + 1)`. The degenerate branch `K = 0` consumes the classical two-square
+representation bound through the interface `SumSqBound`; the branch `K ≠ 0` is unconditional. -/
+theorem uvw_card_le (D : Finset (ℤ × ℤ × ℤ)) (R K : ℤ)
+    (hD : ∀ uvw ∈ D, uvw.1 ^ 2 + uvw.2.1 ^ 2 + uvw.2.2 ^ 2 = R
+      ∧ 3 * (uvw.1 * uvw.2.1 * uvw.2.2) = K) :
+    D.card ≤ 12 * (K.natAbs.divisors.card + R.natAbs.divisors.card + 1) := by
+  rcases eq_or_ne K 0 with hK0 | hK
+  · subst hK0
+    have hdeg := uvw_card_le_of_eq_zero D R hD
+    simp only [Int.natAbs_zero, Nat.divisors_zero, Nat.zero_add] at hdeg ⊢
+    omega
+  · have hnd := uvw_card_le_of_ne_zero D R K hK hD
+    have hbound : 8 * K.natAbs.divisors.card
+        ≤ 12 * (K.natAbs.divisors.card + R.natAbs.divisors.card + 1) := by
+      have hR : 0 ≤ R.natAbs.divisors.card := Nat.zero_le _
+      nlinarith
+    omega
+
+/-- **`R₄(S,Q,T)` bound.** Quadruples with prescribed sum, square sum and cube sum number at
+most `12 (τ(|K|) + τ(|R|) + 1)`, where `R = 4Q - S²` and `K = 8T - 6SQ + S³`. -/
+theorem fourth_fibre_card_le (A : Finset ℤ) (S Q T : ℤ) :
+    ((Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+        x 0 + x 1 + x 2 + x 3 = S
+        ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+        ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T)).card
+      ≤ 12 * ((8 * T - 6 * S * Q + S ^ 3).natAbs.divisors.card
+              + (4 * Q - S ^ 2).natAbs.divisors.card + 1) := by
+  set F := (Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+      x 0 + x 1 + x 2 + x 3 = S
+      ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+      ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T) with hF
+  set D := F.image (fun x : Fin 4 → ℤ => hadTriple (x 0) (x 1) (x 2) (x 3)) with hDdef
+  have hsurf : ∀ uvw ∈ D, uvw.1 ^ 2 + uvw.2.1 ^ 2 + uvw.2.2 ^ 2 = 4 * Q - S ^ 2
+      ∧ 3 * (uvw.1 * uvw.2.1 * uvw.2.2) = 8 * T - 6 * S * Q + S ^ 3 := by
+    intro uvw huvw
+    obtain ⟨x, hxF, rfl⟩ := Finset.mem_image.mp huvw
+    obtain ⟨-, hxS, hxQ, hxT⟩ := Finset.mem_filter.mp hxF
+    have hSe : hS (x 0) (x 1) (x 2) (x 3) = S := by
+      show x 0 + x 1 + x 2 + x 3 = S
+      exact hxS
+    constructor
+    · have h := hadamard_quad (x 0) (x 1) (x 2) (x 3)
+      rw [hSe, hxQ] at h
+      simpa [hadTriple] using h
+    · have h := hadamard_cubic (x 0) (x 1) (x 2) (x 3)
+      rw [hSe, hxQ, hxT] at h
+      simpa [hadTriple] using h
+  have hbound : D.card ≤ 12 * ((8 * T - 6 * S * Q + S ^ 3).natAbs.divisors.card
+              + (4 * Q - S ^ 2).natAbs.divisors.card + 1) :=
+    uvw_card_le D (4 * Q - S ^ 2) (8 * T - 6 * S * Q + S ^ 3) hsurf
+  have hstep : F.card ≤ D.card := by
+    refine fibre_card_le_of_forall_mem A S Q T D ?_
+    intro x hx hxS hxQ hxT
+    exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxS, hxQ, hxT⟩, rfl⟩
+  exact le_trans hstep hbound
+
+/-- **Uniform `M^ε` form of the `R₄` bound.** The number of quadruples in `A⁴` with
+prescribed sum, square sum and cube sum is `≪_ε M^ε`, uniformly in `(S,Q,T)`. -/
+theorem fourth_fibre_card_le_rpow (A : Finset ℤ) (M : ℕ) (hM : 1 ≤ M)
+    (hA : ∀ a ∈ A, |(a : ℝ)| ≤ (M : ℝ)) (ε : ℝ) (hε : 0 < ε) :
+    ∃ C : ℝ, 0 < C ∧ ∀ S Q T : ℤ,
+      ((((Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+          x 0 + x 1 + x 2 + x 3 = S
+          ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+          ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T)).card : ℝ))
+      ≤ C * (M : ℝ) ^ ε := by
+  set δ : ℝ := ε / 3 with hδdef
+  have hδ : 0 < δ := by rw [hδdef]; positivity
+  have h3δ : 3 * δ = ε := by rw [hδdef]; ring
+  have h2δ : 2 * δ ≤ ε := by rw [hδdef]; nlinarith
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := DivisorBound.tau_le_rpow δ hδ
+  have hMpos : (0 : ℝ) < (M : ℝ) := by exact_mod_cast (by omega : 0 < M)
+  have hM1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
+  have hM0 : (0 : ℝ) ≤ (M : ℝ) := hMpos.le
+  have hMeps : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hM1 hε.le
+  have hMeps_pos : (0 : ℝ) < (M : ℝ) ^ ε := Real.rpow_pos_of_pos hMpos ε
+  have hM2 : (0 : ℝ) ≤ (M : ℝ) ^ 2 := by positivity
+  have hM3 : (0 : ℝ) ≤ (M : ℝ) ^ 3 := by positivity
+  refine ⟨12 * (Cτ * (200 : ℝ) ^ δ + Cτ * (40 : ℝ) ^ δ + 1), by positivity, ?_⟩
+  intro S Q T
+  set K : ℤ := 8 * T - 6 * S * Q + S ^ 3 with hKdef
+  set R2 : ℤ := 4 * Q - S ^ 2 with hRdef
+  set F := (Fintype.piFinset (fun _ : Fin 4 => A)).filter (fun x : Fin 4 → ℤ =>
+      x 0 + x 1 + x 2 + x 3 = S
+      ∧ (x 0) ^ 2 + (x 1) ^ 2 + (x 2) ^ 2 + (x 3) ^ 2 = Q
+      ∧ (x 0) ^ 3 + (x 1) ^ 3 + (x 2) ^ 3 + (x 3) ^ 3 = T) with hF
+  rcases eq_or_ne F.card 0 with hzero | hne
+  · rw [hzero]
+    push_cast
+    have hpos : (0:ℝ) < 12 * (Cτ * (200 : ℝ) ^ δ + Cτ * (40 : ℝ) ^ δ + 1) := by positivity
+    have h2 := mul_pos hpos hMeps_pos
+    linarith
+  · obtain ⟨x, hx⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero hne)
+    obtain ⟨hxmem, hxS, hxQ, hxT⟩ := Finset.mem_filter.mp hx
+    have hb : ∀ i : Fin 4, |((x i : ℤ) : ℝ)| ≤ (M : ℝ) := by
+      intro i
+      have hmem : x i ∈ A := by
+        have := Fintype.mem_piFinset.mp hxmem i
+        simpa using this
+      exact hA _ hmem
+    -- bounds on S, Q, T from the witness
+    have hS2 : |(S : ℝ)| ≤ 4 * (M : ℝ) := by
+      have hSe : (S : ℝ) = ∑ i : Fin 4, ((x i : ℤ) : ℝ) := by
+        rw [← hxS]; push_cast; simp [Fin.sum_univ_four]
+      rw [hSe]
+      calc |∑ i : Fin 4, ((x i : ℤ) : ℝ)| ≤ ∑ i : Fin 4, |((x i : ℤ) : ℝ)| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _i : Fin 4, (M : ℝ) := Finset.sum_le_sum (fun i _ => hb i)
+        _ = 4 * (M : ℝ) := by simp [Fin.sum_univ_four]
+    have hQ2 : |(Q : ℝ)| ≤ 4 * (M : ℝ) ^ 2 := by
+      have hQe : (Q : ℝ) = ∑ i : Fin 4, ((x i : ℤ) : ℝ) ^ 2 := by
+        rw [← hxQ]; push_cast; simp [Fin.sum_univ_four]
+      rw [hQe]
+      have hsq2 : ∀ i : Fin 4, |((x i : ℤ) : ℝ) ^ 2| ≤ (M : ℝ) ^ 2 := by
+        intro i
+        rw [abs_pow]
+        exact pow_le_pow_left₀ (abs_nonneg _) (hb i) 2
+      calc |∑ i : Fin 4, ((x i : ℤ) : ℝ) ^ 2| ≤ ∑ i : Fin 4, |((x i : ℤ) : ℝ) ^ 2| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _i : Fin 4, (M : ℝ) ^ 2 := Finset.sum_le_sum (fun i _ => hsq2 i)
+        _ = 4 * (M : ℝ) ^ 2 := by simp [Fin.sum_univ_four]
+    have hT2 : |(T : ℝ)| ≤ 4 * (M : ℝ) ^ 3 := by
+      have hTe : (T : ℝ) = ∑ i : Fin 4, ((x i : ℤ) : ℝ) ^ 3 := by
+        rw [← hxT]; push_cast; simp [Fin.sum_univ_four]
+      rw [hTe]
+      have hcb : ∀ i : Fin 4, |((x i : ℤ) : ℝ) ^ 3| ≤ (M : ℝ) ^ 3 := by
+        intro i
+        rw [abs_pow]
+        exact pow_le_pow_left₀ (abs_nonneg _) (hb i) 3
+      calc |∑ i : Fin 4, ((x i : ℤ) : ℝ) ^ 3| ≤ ∑ i : Fin 4, |((x i : ℤ) : ℝ) ^ 3| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _i : Fin 4, (M : ℝ) ^ 3 := Finset.sum_le_sum (fun i _ => hcb i)
+        _ = 4 * (M : ℝ) ^ 3 := by simp [Fin.sum_univ_four]
+    -- component-wise bounds for `R` and `K`
+    have hSsq : (S : ℝ) ^ 2 ≤ 16 * (M : ℝ) ^ 2 := by
+      have h1 := abs_le.mp hS2
+      nlinarith [h1.1, h1.2, hM0, sq_nonneg ((M : ℝ))]
+    have h4Q : |4 * (Q : ℝ)| ≤ 16 * (M : ℝ) ^ 2 := by
+      have h2 := abs_le.mp hQ2
+      have h4 : |4 * (Q : ℝ)| = 4 * |(Q : ℝ)| := by rw [abs_mul]; norm_num
+      rw [h4]
+      nlinarith [h2.1, h2.2, abs_nonneg (Q : ℝ), sq_nonneg ((M : ℝ))]
+    have h8T : |8 * (T : ℝ)| ≤ 32 * (M : ℝ) ^ 3 := by
+      have h8 : |8 * (T : ℝ)| = 8 * |(T : ℝ)| := by rw [abs_mul]; norm_num
+      rw [h8]
+      nlinarith [hT2, sq_nonneg ((M : ℝ))]
+    have hS3' : |(S : ℝ)| ^ 3 ≤ 64 * (M : ℝ) ^ 3 := by
+      have h3 := pow_le_pow_left₀ (abs_nonneg _) hS2 3
+      calc |(S : ℝ)| ^ 3 ≤ (4 * (M : ℝ)) ^ 3 := h3
+        _ = 64 * (M : ℝ) ^ 3 := by ring
+    have h6SQ : |6 * ((S : ℝ) * (Q : ℝ))| ≤ 96 * (M : ℝ) ^ 3 := by
+      have h6 : |6 * ((S : ℝ) * (Q : ℝ))| = 6 * (|(S : ℝ)| * |(Q : ℝ)|) := by
+        rw [abs_mul, abs_mul]; norm_num
+      rw [h6]
+      have hprod : |(S : ℝ)| * |(Q : ℝ)| ≤ (4 * (M : ℝ)) * (4 * (M : ℝ) ^ 2) :=
+        mul_le_mul hS2 hQ2 (abs_nonneg _) (by positivity)
+      calc 6 * (|(S : ℝ)| * |(Q : ℝ)|) ≤ 6 * ((4 * (M : ℝ)) * (4 * (M : ℝ) ^ 2)) := by
+            have : (0:ℝ) < 6 := by norm_num
+            exact mul_le_mul_of_nonneg_left hprod this.le
+        _ = 96 * (M : ℝ) ^ 3 := by ring
+    have hR3 : |(R2 : ℝ)| ≤ 32 * (M : ℝ) ^ 2 := by
+      have hcast : (R2 : ℝ) = 4 * (Q : ℝ) - (S : ℝ) ^ 2 := by
+        rw [hRdef]; push_cast; ring
+      rw [hcast, sub_eq_add_neg]
+      have htri : |4 * (Q : ℝ) + -((S : ℝ) ^ 2)| ≤ |4 * (Q : ℝ)| + |-((S : ℝ) ^ 2)| :=
+        abs_add_le _ _
+      have h2 : |((S : ℝ) ^ 2)| = (S : ℝ) ^ 2 := abs_of_nonneg (by positivity)
+      rw [abs_neg, h2] at htri
+      linarith [htri, h4Q, hSsq]
+    have hK3 : |(K : ℝ)| ≤ 200 * (M : ℝ) ^ 3 := by
+      have hcast : (K : ℝ) = 8 * (T : ℝ) - 6 * ((S : ℝ) * (Q : ℝ)) + (S : ℝ) ^ 3 := by
+        rw [hKdef]; push_cast; ring
+      rw [hcast, sub_eq_add_neg]
+      have htri : |8 * (T : ℝ) + -(6 * ((S : ℝ) * (Q : ℝ))) + (S : ℝ) ^ 3|
+          ≤ |8 * (T : ℝ) + -(6 * ((S : ℝ) * (Q : ℝ)))| + |(S : ℝ) ^ 3| := abs_add_le _ _
+      have htri2 : |8 * (T : ℝ) + -(6 * ((S : ℝ) * (Q : ℝ)))|
+          ≤ |8 * (T : ℝ)| + |6 * ((S : ℝ) * (Q : ℝ))| := by
+        have h := abs_add_le (8 * (T : ℝ)) (-(6 * ((S : ℝ) * (Q : ℝ))))
+        rw [abs_neg] at h
+        exact h
+      have habs3 : |((S : ℝ) ^ 3)| ≤ 64 * (M : ℝ) ^ 3 := by
+        rw [abs_pow]; exact hS3'
+      rw [abs_pow] at htri
+      linarith [htri, htri2, h8T, h6SQ, habs3, hM3]
+    -- divisor bounds
+    have hτK : (K.natAbs.divisors.card : ℝ) ≤ Cτ * ((200 : ℝ) ^ δ * (M : ℝ) ^ ε) := by
+      rcases eq_or_ne K 0 with h0 | h0
+      · rw [h0]
+        simp only [Int.natAbs_zero, Nat.divisors_zero, Nat.cast_zero]
+        exact le_of_lt (by positivity : (0:ℝ) < Cτ * ((200 : ℝ) ^ δ * (M : ℝ) ^ ε))
+      · have hge : 1 ≤ K.natAbs := by
+          have hp := Int.natAbs_pos.mpr h0
+          omega
+        have h1 := hCτ K.natAbs hge
+        have h2 : (K.natAbs : ℝ) ≤ 200 * (M : ℝ) ^ 3 := by
+          rw [natAbs_cast_real]; exact hK3
+        have h3 : (K.natAbs : ℝ) ^ δ ≤ (200 * (M : ℝ) ^ 3) ^ δ :=
+          Real.rpow_le_rpow (by positivity) h2 hδ.le
+        have h4 : (200 * (M : ℝ) ^ 3) ^ δ = (200 : ℝ) ^ δ * (M : ℝ) ^ ε := by
+          rw [Real.mul_rpow (by norm_num) (by positivity)]
+          congr 1
+          rw [← Real.rpow_natCast (x := (M : ℝ)) (n := 3), ← Real.rpow_mul hM0]
+          have h3n : ((3 : ℕ) : ℝ) = (3 : ℝ) := by norm_num
+          rw [h3n, h3δ]
+        calc (K.natAbs.divisors.card : ℝ) ≤ Cτ * (K.natAbs : ℝ) ^ δ := h1
+          _ ≤ Cτ * (200 * (M : ℝ) ^ 3) ^ δ := mul_le_mul_of_nonneg_left h3 hCτpos.le
+          _ = Cτ * ((200 : ℝ) ^ δ * (M : ℝ) ^ ε) := by rw [h4]
+    have hτR : (R2.natAbs.divisors.card : ℝ) ≤ Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ ε) := by
+      rcases eq_or_ne R2 0 with h0 | h0
+      · rw [h0]
+        simp only [Int.natAbs_zero, Nat.divisors_zero, Nat.cast_zero]
+        exact le_of_lt (by positivity : (0:ℝ) < Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ ε))
+      · have hge : 1 ≤ R2.natAbs := by
+          have hp := Int.natAbs_pos.mpr h0
+          omega
+        have h1 := hCτ R2.natAbs hge
+        have h2 : (R2.natAbs : ℝ) ≤ 40 * (M : ℝ) ^ 2 := by
+          rw [natAbs_cast_real]; linarith [hR3, hM2]
+        have h3 : (R2.natAbs : ℝ) ^ δ ≤ (40 * (M : ℝ) ^ 2) ^ δ :=
+          Real.rpow_le_rpow (by positivity) h2 hδ.le
+        have h4 : (40 * (M : ℝ) ^ 2) ^ δ = (40 : ℝ) ^ δ * (M : ℝ) ^ (2 * δ) := by
+          rw [Real.mul_rpow (by norm_num) (by positivity)]
+          congr 1
+          rw [← Real.rpow_natCast (x := (M : ℝ)) (n := 2), ← Real.rpow_mul hM0]
+          have h2n : ((2 : ℕ) : ℝ) = (2 : ℝ) := by norm_num
+          rw [h2n]
+        have h5 : (M : ℝ) ^ (2 * δ) ≤ (M : ℝ) ^ ε :=
+          Real.rpow_le_rpow_of_exponent_le hM1 h2δ
+        have h6 : (40 : ℝ) ^ δ * (M : ℝ) ^ (2 * δ) ≤ (40 : ℝ) ^ δ * (M : ℝ) ^ ε := by
+          have hp : (0:ℝ) ≤ (40 : ℝ) ^ δ := by positivity
+          exact mul_le_mul_of_nonneg_left h5 hp
+        calc (R2.natAbs.divisors.card : ℝ) ≤ Cτ * (R2.natAbs : ℝ) ^ δ := h1
+          _ ≤ Cτ * (40 * (M : ℝ) ^ 2) ^ δ := mul_le_mul_of_nonneg_left h3 hCτpos.le
+          _ = Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ (2 * δ)) := by rw [h4]
+          _ ≤ Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ ε) := mul_le_mul_of_nonneg_left h6 hCτpos.le
+    -- assemble
+    have hnat : F.card ≤ 12 * (K.natAbs.divisors.card + R2.natAbs.divisors.card + 1) :=
+      fourth_fibre_card_le A S Q T
+    have hcast : ((F.card : ℕ) : ℝ)
+        ≤ 12 * ((K.natAbs.divisors.card : ℝ)
+          + (R2.natAbs.divisors.card : ℝ) + 1) := by
+      have hc : ((12 * (K.natAbs.divisors.card + R2.natAbs.divisors.card + 1) : ℕ) : ℝ)
+          = 12 * ((K.natAbs.divisors.card : ℝ)
+            + (R2.natAbs.divisors.card : ℝ) + 1) := by push_cast; ring
+      calc ((F.card : ℕ) : ℝ)
+          ≤ ((12 * (K.natAbs.divisors.card + R2.natAbs.divisors.card + 1) : ℕ) : ℝ) :=
+            Nat.cast_le.mpr hnat
+        _ = 12 * ((K.natAbs.divisors.card : ℝ)
+            + (R2.natAbs.divisors.card : ℝ) + 1) := hc
+    have hmid : 12 * ((K.natAbs.divisors.card : ℝ)
+          + (R2.natAbs.divisors.card : ℝ) + 1)
+        ≤ 12 * (Cτ * ((200 : ℝ) ^ δ * (M : ℝ) ^ ε)
+          + Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ ε) + 1) := by
+      linarith [hτK, hτR]
+    have hfin : 12 * (Cτ * ((200 : ℝ) ^ δ * (M : ℝ) ^ ε)
+          + Cτ * ((40 : ℝ) ^ δ * (M : ℝ) ^ ε) + 1)
+        ≤ 12 * (Cτ * (200 : ℝ) ^ δ + Cτ * (40 : ℝ) ^ δ + 1) * (M : ℝ) ^ ε := by
+      have hA : (0:ℝ) ≤ Cτ * (200 : ℝ) ^ δ := by positivity
+      have hB : (0:ℝ) ≤ Cτ * (40 : ℝ) ^ δ := by positivity
+      have hMe : (1:ℝ) ≤ (M : ℝ) ^ ε := hMeps
+      nlinarith [hA, hB, hMe]
+    exact le_trans hcast (le_trans hmid hfin)
+
+/-! ### 6-difference rectangles (#5737 §2) -/
+
+/-- The set `V = {x³ - y³ : x, y ∈ A, x ≠ y}` of nontrivial differences of cubes. -/
+def cubeDiffs (A : Finset ℤ) : Finset ℤ :=
+  ((A.product A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2)).image (fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3)
+
+/-- The 6-difference rectangle set
+`{(z,h,k) ∈ V³ : z - h ∈ V, z + k ∈ V, z - h + k ∈ V}`. -/
+def rectSet (V : Finset ℤ) : Finset ((ℤ × ℤ) × ℤ) :=
+  ((V ×ˢ V) ×ˢ V).filter (fun q : (ℤ × ℤ) × ℤ =>
+      (q.1.1 - q.1.2) ∈ V ∧ (q.1.1 + q.2) ∈ V ∧ (q.1.1 - q.1.2 + q.2) ∈ V)
+
+/-- The 6-difference rectangle count `𝒬(V)`. -/
+def rectCount (V : Finset ℤ) : ℕ := (rectSet V).card
+
+/-- Membership in the rectangle set, unfolded. -/
+theorem mem_rectSet {V : Finset ℤ} {q : (ℤ × ℤ) × ℤ} :
+    q ∈ rectSet V ↔
+      (q.1.1 ∈ V ∧ q.1.2 ∈ V ∧ q.2 ∈ V
+        ∧ (q.1.1 - q.1.2) ∈ V ∧ (q.1.1 + q.2) ∈ V ∧ (q.1.1 - q.1.2 + q.2) ∈ V) := by
+  unfold rectSet
+  simp only [Finset.mem_filter, Finset.mem_product]
+  tauto
+
+/-- Every element of `V` is a difference of two cubes with distinct entries of `A`. -/
+theorem mem_cubeDiffs {A : Finset ℤ} {v : ℤ} (hv : v ∈ cubeDiffs A) :
+    ∃ a ∈ A, ∃ b ∈ A, a ≠ b ∧ a ^ 3 - b ^ 3 = v := by
+  unfold cubeDiffs at hv
+  obtain ⟨p, hp, hpe⟩ := Finset.mem_image.mp hv
+  obtain ⟨hpmem, hpne⟩ := Finset.mem_filter.mp hp
+  exact ⟨p.1, (Finset.mem_product.mp hpmem).1, p.2, (Finset.mem_product.mp hpmem).2,
+    hpne, hpe⟩
+
+/-- `V` has at most `|A|²` elements. -/
+theorem cubeDiffs_card_le (A : Finset ℤ) : (cubeDiffs A).card ≤ A.card ^ 2 := by
+  unfold cubeDiffs
+  calc (((A.product A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2)).image
+        (fun p : ℤ × ℤ => p.1 ^ 3 - p.2 ^ 3)).card
+      ≤ ((A.product A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2)).card := Finset.card_image_le
+    _ ≤ (A.product A).card := Finset.card_filter_le _ _
+    _ = A.card ^ 2 := by
+        rw [show (A.product A).card = A.card * A.card from Finset.card_product A A]
+        ring
+
+/-- Trivial bound `𝒬(V) ≤ |V|³`. -/
+theorem rectCount_le_cube (V : Finset ℤ) : rectCount V ≤ V.card ^ 3 := by
+  unfold rectCount rectSet
+  refine le_trans (Finset.card_filter_le _ _) ?_
+  rw [show ((V ×ˢ V) ×ˢ V).card = (V ×ˢ V).card * V.card
+        from Finset.card_product _ _,
+      show (V ×ˢ V).card = V.card * V.card from Finset.card_product V V]
+  exact Nat.le_of_eq (by ring)
+
+/-- The value `x³ - y³` of a chord `(x, y)`. -/
+def chordVal (c : ℤ × ℤ) : ℤ := c.1 ^ 3 - c.2 ^ 3
+
+/-- A canonical chord representing a member of `V`. -/
+noncomputable def chordAt (A : Finset ℤ) (v : ℤ) (hv : v ∈ cubeDiffs A) : ℤ × ℤ :=
+  ((mem_cubeDiffs hv).choose, (mem_cubeDiffs hv).choose_spec.2.choose)
+
+/-- The canonical chord uses distinct entries of `A`. -/
+theorem chordAt_ne (A : Finset ℤ) (v : ℤ) (hv : v ∈ cubeDiffs A) :
+    (chordAt A v hv).1 ≠ (chordAt A v hv).2 :=
+  (mem_cubeDiffs hv).choose_spec.2.choose_spec.2.1
+
+/-- The canonical chord realises its value. -/
+theorem chordAt_val (A : Finset ℤ) (v : ℤ) (hv : v ∈ cubeDiffs A) :
+    chordVal (chordAt A v hv) = v :=
+  (mem_cubeDiffs hv).choose_spec.2.choose_spec.2.2
+
+/-- The canonical chord lies in `A × A` (with distinct entries). -/
+theorem chordAt_mem (A : Finset ℤ) (v : ℤ) (hv : v ∈ cubeDiffs A) :
+    chordAt A v hv ∈ (A.product A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2) := by
+  refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨?_, ?_⟩, chordAt_ne A v hv⟩
+  · exact (mem_cubeDiffs hv).choose_spec.1
+  · exact (mem_cubeDiffs hv).choose_spec.2.choose_spec.1
+
+/-- Six chord witnesses satisfying the three rectangle relations. -/
+noncomputable def witnessSet (A : Finset ℤ) : Finset (Fin 6 → ℤ × ℤ) :=
+  (Fintype.piFinset (fun _ : Fin 6 => (A.product A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2))).filter
+    (fun c => chordVal (c 3) = chordVal (c 0) - chordVal (c 1)
+      ∧ chordVal (c 4) = chordVal (c 0) + chordVal (c 2)
+      ∧ chordVal (c 5) = chordVal (c 0) - chordVal (c 1) + chordVal (c 2))
+
+/-- The six chords attached to a rectangle triple. -/
+noncomputable def rectWitness (A : Finset ℤ) (q : (ℤ × ℤ) × ℤ) : Fin 6 → ℤ × ℤ :=
+  if h : q.1.1 ∈ cubeDiffs A ∧ q.1.2 ∈ cubeDiffs A ∧ q.2 ∈ cubeDiffs A
+      ∧ (q.1.1 - q.1.2) ∈ cubeDiffs A ∧ (q.1.1 + q.2) ∈ cubeDiffs A
+      ∧ (q.1.1 - q.1.2 + q.2) ∈ cubeDiffs A then
+    ![chordAt A q.1.1 h.1, chordAt A q.1.2 h.2.1, chordAt A q.2 h.2.2.1,
+      chordAt A (q.1.1 - q.1.2) h.2.2.2.1, chordAt A (q.1.1 + q.2) h.2.2.2.2.1,
+      chordAt A (q.1.1 - q.1.2 + q.2) h.2.2.2.2.2]
+  else ![((0, 0) : ℤ × ℤ), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]
+
+/-- **Witness lifting.** Every rectangle triple with all six values in `V` yields a member of
+`witnessSet`; the assignment is injective because the chords determine the values. -/
+theorem rectCount_le_witness (A : Finset ℤ) :
+    rectCount (cubeDiffs A) ≤ (witnessSet A).card := by
+  have hval : ∀ (q : (ℤ × ℤ) × ℤ) (h1 : q.1.1 ∈ cubeDiffs A) (h2 : q.1.2 ∈ cubeDiffs A)
+      (h3 : q.2 ∈ cubeDiffs A) (h4 : (q.1.1 - q.1.2) ∈ cubeDiffs A)
+      (h5 : (q.1.1 + q.2) ∈ cubeDiffs A) (h6 : (q.1.1 - q.1.2 + q.2) ∈ cubeDiffs A),
+      rectWitness A q
+        = ![chordAt A q.1.1 h1, chordAt A q.1.2 h2, chordAt A q.2 h3,
+            chordAt A (q.1.1 - q.1.2) h4, chordAt A (q.1.1 + q.2) h5,
+            chordAt A (q.1.1 - q.1.2 + q.2) h6] := by
+    intro q h1 h2 h3 h4 h5 h6
+    unfold rectWitness
+    exact dif_pos ⟨h1, h2, h3, h4, h5, h6⟩
+  have hmaps : ∀ q ∈ rectSet (cubeDiffs A), rectWitness A q ∈ witnessSet A := by
+    intro q hq
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := mem_rectSet.mp hq
+    rw [hval q h1 h2 h3 h4 h5 h6]
+    refine Finset.mem_filter.mpr ⟨?_, ?_, ?_, ?_⟩
+    · refine Fintype.mem_piFinset.mpr ?_
+      intro i
+      fin_cases i
+      · exact chordAt_mem A q.1.1 h1
+      · exact chordAt_mem A q.1.2 h2
+      · exact chordAt_mem A q.2 h3
+      · exact chordAt_mem A (q.1.1 - q.1.2) h4
+      · exact chordAt_mem A (q.1.1 + q.2) h5
+      · exact chordAt_mem A (q.1.1 - q.1.2 + q.2) h6
+    · simp [chordAt_val]
+    · simp [chordAt_val]
+    · simp [chordAt_val]
+  have hinj : ∀ q ∈ rectSet (cubeDiffs A), ∀ q' ∈ rectSet (cubeDiffs A),
+      rectWitness A q = rectWitness A q' → q = q' := by
+    intro q hq q' hq' he
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := mem_rectSet.mp hq
+    obtain ⟨h1', h2', h3', h4', h5', h6'⟩ := mem_rectSet.mp hq'
+    rw [hval q h1 h2 h3 h4 h5 h6, hval q' h1' h2' h3' h4' h5' h6'] at he
+    have e0 : q.1.1 = q'.1.1 := by
+      have := congrArg (fun c : Fin 6 → ℤ × ℤ => chordVal (c 0)) he
+      simpa [chordAt_val] using this
+    have e1 : q.1.2 = q'.1.2 := by
+      have := congrArg (fun c : Fin 6 → ℤ × ℤ => chordVal (c 1)) he
+      simpa [chordAt_val] using this
+    have e2 : q.2 = q'.2 := by
+      have := congrArg (fun c : Fin 6 → ℤ × ℤ => chordVal (c 2)) he
+      simpa [chordAt_val] using this
+    exact Prod.ext (Prod.ext e0 e1) e2
+  exact Finset.card_le_card_of_injOn (rectWitness A) hmaps hinj
+
+/-- The twelve endpoints of six chords. -/
+def ends (c : Fin 6 → ℤ × ℤ) : Finset ℤ :=
+  (Finset.univ.image (fun i : Fin 6 => (c i).1)) ∪ (Finset.univ.image (fun i : Fin 6 => (c i).2))
+
+/-- All twelve endpoints are pairwise distinct. -/
+def IsDistinct (c : Fin 6 → ℤ × ℤ) : Prop := (ends c).card = 12
+
+instance (c : Fin 6 → ℤ × ℤ) : Decidable (IsDistinct c) := by
+  unfold IsDistinct
+  infer_instance
+
+/-- At most twelve endpoints. -/
+theorem ends_card_le (c : Fin 6 → ℤ × ℤ) : (ends c).card ≤ 12 := by
+  have h1 : (Finset.univ.image (fun i : Fin 6 => (c i).1)).card ≤ 6 := by
+    calc (Finset.univ.image (fun i : Fin 6 => (c i).1)).card ≤ (Finset.univ : Finset (Fin 6)).card :=
+          Finset.card_image_le
+      _ = 6 := by simp
+  have h2 : (Finset.univ.image (fun i : Fin 6 => (c i).2)).card ≤ 6 := by
+    calc (Finset.univ.image (fun i : Fin 6 => (c i).2)).card ≤ (Finset.univ : Finset (Fin 6)).card :=
+          Finset.card_image_le
+      _ = 6 := by simp
+  unfold ends
+  calc ((Finset.univ.image (fun i : Fin 6 => (c i).1))
+        ∪ (Finset.univ.image (fun i : Fin 6 => (c i).2))).card
+      ≤ (Finset.univ.image (fun i : Fin 6 => (c i).1)).card
+        + (Finset.univ.image (fun i : Fin 6 => (c i).2)).card := Finset.card_union_le _ _
+    _ ≤ 12 := by omega
+
+/-- The distinct-endpoint part of the witness set (the open core of #5737 §4). -/
+noncomputable def witnessDistinct (A : Finset ℤ) : Finset (Fin 6 → ℤ × ℤ) :=
+  (witnessSet A).filter IsDistinct
+
+/-- The overlapping-endpoint part of the witness set (bounded by `60 N^5` in #5737 §3). -/
+noncomputable def witnessOverlap (A : Finset ℤ) : Finset (Fin 6 → ℤ × ℤ) :=
+  (witnessSet A).filter (fun c => ¬ IsDistinct c)
+
+/-- **Splitting the witness set.** The rectangle witnesses split into the distinct-endpoint
+core and the overlapping part. -/
+theorem witnessSet_card_le_split (A : Finset ℤ) :
+    (witnessSet A).card ≤ (witnessDistinct A).card + (witnessOverlap A).card := by
+  have hcover : witnessSet A ⊆ witnessDistinct A ∪ witnessOverlap A := by
+    intro c hc
+    by_cases h : IsDistinct c
+    · exact Finset.mem_union_left _ (show c ∈ witnessDistinct A from Finset.mem_filter.mpr ⟨hc, h⟩)
+    · exact Finset.mem_union_right _ (show c ∈ witnessOverlap A from Finset.mem_filter.mpr ⟨hc, h⟩)
+  calc (witnessSet A).card ≤ (witnessDistinct A ∪ witnessOverlap A).card :=
+        Finset.card_le_card hcover
+    _ ≤ (witnessDistinct A).card + (witnessOverlap A).card := Finset.card_union_le _ _
+
+/-! ### The fourth moment of cubic sums (#5737 §2) -/
+
+/-- Sum of cubes of a quadruple. -/
+def cubeSum (x : Fin 4 → ℤ) : ℤ := x 0 ^ 3 + x 1 ^ 3 + x 2 ^ 3 + x 3 ^ 3
+
+/-- The quadruples drawn from `A`. -/
+def quadBox (A : Finset ℤ) : Finset (Fin 4 → ℤ) := Fintype.piFinset (fun _ : Fin 4 => A)
+
+/-- The number of quadruples of `A` whose cubes sum to `v`. -/
+def r4 (A : Finset ℤ) (v : ℤ) : ℕ := ((quadBox A).filter (fun x => cubeSum x = v)).card
+
+/-- The fourth moment `E₄ = #{(x,y) ∈ A⁴ × A⁴ : Σx³ = Σy³}`. -/
+def E4 (A : Finset ℤ) : ℕ :=
+  ((quadBox A ×ˢ quadBox A).filter (fun p : (Fin 4 → ℤ) × (Fin 4 → ℤ) =>
+    cubeSum p.1 = cubeSum p.2)).card
+
+/-- The set of attainable cube sums. -/
+def sumImage (A : Finset ℤ) : Finset ℤ := (quadBox A).image cubeSum
+
+/-- **Moment identity** `E₄ = Σ_v r₄(v)²`. -/
+theorem E4_eq_sum_r4 (A : Finset ℤ) :
+    E4 A = ∑ v ∈ sumImage A, (r4 A v) ^ 2 := by
+  unfold E4
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun p : (Fin 4 → ℤ) × (Fin 4 → ℤ) => cubeSum p.1)
+    (t := sumImage A) (fun p hp => ?_)]
+  · refine Finset.sum_congr rfl ?_
+    intro v hv
+    have hfib : (((quadBox A ×ˢ quadBox A).filter
+        (fun p : (Fin 4 → ℤ) × (Fin 4 → ℤ) => cubeSum p.1 = cubeSum p.2)).filter
+        (fun p : (Fin 4 → ℤ) × (Fin 4 → ℤ) => cubeSum p.1 = v))
+        = ((quadBox A).filter (fun x => cubeSum x = v))
+          ×ˢ ((quadBox A).filter (fun x => cubeSum x = v)) := by
+      ext p
+      simp only [Finset.mem_filter, Finset.mem_product]
+      constructor
+      · intro h
+        obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+        exact ⟨⟨h1, h4⟩, ⟨h2, h3.symm.trans h4⟩⟩
+      · intro h
+        obtain ⟨⟨h1, h4⟩, ⟨h2, h3⟩⟩ := h
+        exact ⟨⟨⟨h1, h2⟩, h4.trans h3.symm⟩, h4⟩
+    rw [hfib, show (((quadBox A).filter (fun x => cubeSum x = v))
+        ×ˢ ((quadBox A).filter (fun x => cubeSum x = v))).card
+        = ((quadBox A).filter (fun x => cubeSum x = v)).card
+          * ((quadBox A).filter (fun x => cubeSum x = v)).card
+        from Finset.card_product _ _]
+    unfold r4
+    ring
+  · -- the fibre lies in `sumImage`
+    unfold sumImage
+    exact Finset.mem_image_of_mem cubeSum (Finset.mem_product.mp (Finset.mem_filter.mp hp).1).1
+
+/-- **Interpolation inequality** `(Σ a²)² ≤ (Σ a)(Σ a³)`, from the nonnegativity of
+`Σ_{v,w} a_v a_w (a_v - a_w)²`. -/
+theorem sum_sq_sq_le {α : Type*} [DecidableEq α] (s : Finset α) (a : α → ℕ) :
+    (∑ v ∈ s, (a v : ℝ) ^ 2) ^ 2
+      ≤ (∑ v ∈ s, (a v : ℝ)) * (∑ v ∈ s, (a v : ℝ) ^ 3) := by
+  have hnn : 0 ≤ ∑ v ∈ s, ∑ w ∈ s, (a v : ℝ) * (a w : ℝ) * ((a v : ℝ) - (a w : ℝ)) ^ 2 := by
+    refine Finset.sum_nonneg (fun v _ => Finset.sum_nonneg (fun w _ => ?_))
+    have h1 : (0:ℝ) ≤ ((a v : ℝ) - (a w : ℝ)) ^ 2 := sq_nonneg _
+    have h2 : (0:ℝ) ≤ (a v : ℝ) * (a w : ℝ) := by positivity
+    nlinarith [h1, h2]
+  have hexp : ∑ v ∈ s, ∑ w ∈ s, (a v : ℝ) * (a w : ℝ) * ((a v : ℝ) - (a w : ℝ)) ^ 2
+      = 2 * ((∑ v ∈ s, (a v : ℝ)) * (∑ v ∈ s, (a v : ℝ) ^ 3)
+        - (∑ v ∈ s, (a v : ℝ) ^ 2) ^ 2) := by
+    have hpt : ∀ v ∈ s, ∀ w ∈ s, (a v : ℝ) * (a w : ℝ) * ((a v : ℝ) - (a w : ℝ)) ^ 2
+        = (a v : ℝ) ^ 3 * (a w : ℝ) + (a v : ℝ) * (a w : ℝ) ^ 3
+          - 2 * ((a v : ℝ) ^ 2 * (a w : ℝ) ^ 2) := by
+      intro v _ w _
+      ring
+    have h1 : ∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 3 * (a w : ℝ))
+        = (∑ v ∈ s, (a v : ℝ) ^ 3) * (∑ w ∈ s, (a w : ℝ)) := by
+      rw [Finset.sum_mul_sum]
+    have h2 : ∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) * (a w : ℝ) ^ 3)
+        = (∑ v ∈ s, (a v : ℝ)) * (∑ w ∈ s, (a w : ℝ) ^ 3) := by
+      rw [Finset.sum_mul_sum]
+    have h3 : ∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 2 * (a w : ℝ) ^ 2)
+        = (∑ v ∈ s, (a v : ℝ) ^ 2) * (∑ w ∈ s, (a w : ℝ) ^ 2) := by
+      rw [Finset.sum_mul_sum]
+    have hsplit : ∀ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 3 * (a w : ℝ) + (a v : ℝ) * (a w : ℝ) ^ 3
+          - 2 * ((a v : ℝ) ^ 2 * (a w : ℝ) ^ 2))
+        = (∑ w ∈ s, (a v : ℝ) ^ 3 * (a w : ℝ)) + (∑ w ∈ s, (a v : ℝ) * (a w : ℝ) ^ 3)
+          - 2 * (∑ w ∈ s, (a v : ℝ) ^ 2 * (a w : ℝ) ^ 2) := by
+      intro v _
+      rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.mul_sum]
+    calc ∑ v ∈ s, ∑ w ∈ s, (a v : ℝ) * (a w : ℝ) * ((a v : ℝ) - (a w : ℝ)) ^ 2
+        = ∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 3 * (a w : ℝ) + (a v : ℝ) * (a w : ℝ) ^ 3
+            - 2 * ((a v : ℝ) ^ 2 * (a w : ℝ) ^ 2)) :=
+          Finset.sum_congr rfl (fun v hv => Finset.sum_congr rfl (fun w hw => hpt v hv w hw))
+      _ = ∑ v ∈ s, ((∑ w ∈ s, (a v : ℝ) ^ 3 * (a w : ℝ))
+            + (∑ w ∈ s, (a v : ℝ) * (a w : ℝ) ^ 3)
+            - 2 * (∑ w ∈ s, (a v : ℝ) ^ 2 * (a w : ℝ) ^ 2)) :=
+          Finset.sum_congr rfl (fun v hv => hsplit v hv)
+      _ = (∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 3 * (a w : ℝ)))
+            + (∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) * (a w : ℝ) ^ 3))
+            - 2 * (∑ v ∈ s, ∑ w ∈ s, ((a v : ℝ) ^ 2 * (a w : ℝ) ^ 2)) := by
+          rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.mul_sum]
+      _ = (∑ v ∈ s, (a v : ℝ) ^ 3) * (∑ w ∈ s, (a w : ℝ))
+            + (∑ v ∈ s, (a v : ℝ)) * (∑ w ∈ s, (a w : ℝ) ^ 3)
+            - 2 * ((∑ v ∈ s, (a v : ℝ) ^ 2) * (∑ w ∈ s, (a w : ℝ) ^ 2)) := by
+          rw [h1, h2, h3]
+      _ = 2 * ((∑ v ∈ s, (a v : ℝ)) * (∑ v ∈ s, (a v : ℝ) ^ 3)
+        - (∑ v ∈ s, (a v : ℝ) ^ 2) ^ 2) := by
+          rw [Finset.sum_congr rfl (fun v _ => rfl)]
+          ring
+  linarith [hnn, hexp]
+
+/-- The total number of quadruples is the sum of the fibre sizes. -/
+theorem sum_r4_eq (A : Finset ℤ) :
+    ∑ v ∈ sumImage A, r4 A v = (quadBox A).card := by
+  unfold r4 sumImage
+  rw [← Finset.card_eq_sum_card_fiberwise (f := fun x : Fin 4 → ℤ => cubeSum x)
+    (t := (quadBox A).image cubeSum) (fun x hx => Finset.mem_image_of_mem cubeSum hx)]
+
+/-- **First Cauchy–Schwarz step**: `E₄² ≤ |A|⁴ · Σ_v r₄(v)³`. -/
+theorem E4_sq_le (A : Finset ℤ) :
+    (E4 A : ℝ) ^ 2
+      ≤ ((quadBox A).card : ℝ) * ∑ v ∈ sumImage A, (r4 A v : ℝ) ^ 3 := by
+  have hE : (E4 A : ℝ) = ∑ v ∈ sumImage A, (r4 A v : ℝ) ^ 2 := by
+    rw [E4_eq_sum_r4]
+    push_cast
+    ring
+  have hsum : (∑ v ∈ sumImage A, (r4 A v : ℝ)) = ((quadBox A).card : ℝ) := by
+    have := sum_r4_eq A
+    exact_mod_cast this
+  rw [hE]
+  calc (∑ v ∈ sumImage A, (r4 A v : ℝ) ^ 2) ^ 2
+      ≤ (∑ v ∈ sumImage A, (r4 A v : ℝ)) * (∑ v ∈ sumImage A, (r4 A v : ℝ) ^ 3) :=
+        sum_sq_sq_le (sumImage A) (fun v => r4 A v)
+    _ = ((quadBox A).card : ℝ) * (∑ v ∈ sumImage A, (r4 A v : ℝ) ^ 3) := by rw [hsum]
+
+/-- The 3-fold collision count `#{(x,y,z) ∈ (A⁴)³ : Σx³ = Σy³ = Σz³}`. -/
+def tripleCollisions (A : Finset ℤ) : ℕ :=
+  (((quadBox A ×ˢ quadBox A) ×ˢ quadBox A).filter
+    (fun q : ((Fin 4 → ℤ) × (Fin 4 → ℤ)) × (Fin 4 → ℤ) =>
+      cubeSum q.1.1 = cubeSum q.1.2 ∧ cubeSum q.1.2 = cubeSum q.2)).card
+
+/-- **Step 3 (unpacking).** The third power sum counts triple collisions. -/
+theorem sum_r4_cube_eq (A : Finset ℤ) :
+    ∑ v ∈ sumImage A, (r4 A v) ^ 3 = tripleCollisions A := by
+  unfold tripleCollisions r4
+  refine Eq.symm ?_
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := ((quadBox A ×ˢ quadBox A) ×ˢ quadBox A).filter
+      (fun q : ((Fin 4 → ℤ) × (Fin 4 → ℤ)) × (Fin 4 → ℤ) =>
+        cubeSum q.1.1 = cubeSum q.1.2 ∧ cubeSum q.1.2 = cubeSum q.2))
+    (f := fun q : ((Fin 4 → ℤ) × (Fin 4 → ℤ)) × (Fin 4 → ℤ) => cubeSum q.1.1)
+    (t := sumImage A)
+    (fun q hq => Finset.mem_image_of_mem cubeSum
+      (Finset.mem_product.mp (Finset.mem_product.mp (Finset.mem_filter.mp hq).1).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun v hv => ?_)
+  have hfib : ((((quadBox A ×ˢ quadBox A) ×ˢ quadBox A).filter
+      (fun q : ((Fin 4 → ℤ) × (Fin 4 → ℤ)) × (Fin 4 → ℤ) =>
+        cubeSum q.1.1 = cubeSum q.1.2 ∧ cubeSum q.1.2 = cubeSum q.2)).filter
+      (fun q : ((Fin 4 → ℤ) × (Fin 4 → ℤ)) × (Fin 4 → ℤ) => cubeSum q.1.1 = v))
+      = (((quadBox A).filter (fun x => cubeSum x = v))
+          ×ˢ ((quadBox A).filter (fun x => cubeSum x = v)))
+        ×ˢ ((quadBox A).filter (fun x => cubeSum x = v)) := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_product]
+    constructor
+    · intro h
+      obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, ⟨h4a, h4b⟩⟩, h5⟩ := h
+      exact ⟨⟨⟨h1, h5⟩, ⟨h2, h4a.symm.trans h5⟩⟩, ⟨h3, h4b.symm.trans (h4a.symm.trans h5)⟩⟩
+    · intro h
+      obtain ⟨⟨⟨h1, h5⟩, ⟨h2, h6⟩⟩, ⟨h3, h7⟩⟩ := h
+      exact ⟨⟨⟨⟨h1, h2⟩, h3⟩, ⟨h5.trans h6.symm, h6.trans h7.symm⟩⟩, h5⟩
+  rw [hfib]
+  rw [show (((((quadBox A).filter (fun x => cubeSum x = v))
+        ×ˢ ((quadBox A).filter (fun x => cubeSum x = v)))
+      ×ˢ ((quadBox A).filter (fun x => cubeSum x = v))).card)
+      = (((quadBox A).filter (fun x => cubeSum x = v))
+          ×ˢ ((quadBox A).filter (fun x => cubeSum x = v))).card
+        * ((quadBox A).filter (fun x => cubeSum x = v)).card
+      from Finset.card_product _ _]
+  rw [show (((quadBox A).filter (fun x => cubeSum x = v))
+        ×ˢ ((quadBox A).filter (fun x => cubeSum x = v))).card
+      = ((quadBox A).filter (fun x => cubeSum x = v)).card
+        * ((quadBox A).filter (fun x => cubeSum x = v)).card
+      from Finset.card_product _ _]
+  ring
+
+/-! ### Two-fold sums: the convolution form of `r₄` -/
+
+/-- Number of *pairs* of `A` whose cubes sum to `t`. -/
+def r2 (A : Finset ℤ) (t : ℤ) : ℕ := ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3 = t)).card
+
+/-- Attainable two-fold cube sums. -/
+def sumImage2 (A : Finset ℤ) : Finset ℤ := (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 ^ 3 + p.2 ^ 3)
+
+/-- Cube sum of a pair of pairs. -/
+def cubeSum4 (q : (ℤ × ℤ) × (ℤ × ℤ)) : ℤ := q.1.1 ^ 3 + q.1.2 ^ 3 + q.2.1 ^ 3 + q.2.2 ^ 3
+
+/-- **Reindexing** `A⁴ ≃ (A × A) × (A × A)` preserves cube-sum fibres. -/
+theorem r4_eq_pairCount (A : Finset ℤ) (v : ℤ) :
+    r4 A v
+      = (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) => cubeSum4 q = v)).card := by
+  unfold r4
+  refine Finset.card_bij (fun x _ => ((x 0, x 1), (x 2, x 3))) ?_ ?_ ?_
+  · intro x hx
+    obtain ⟨hxmem, hxv⟩ := Finset.mem_filter.mp hx
+    have hm : ∀ i : Fin 4, x i ∈ A := fun i => by
+      have := Fintype.mem_piFinset.mp hxmem i
+      simpa using this
+    refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr
+      ⟨Finset.mem_product.mpr ⟨hm 0, hm 1⟩, Finset.mem_product.mpr ⟨hm 2, hm 3⟩⟩, ?_⟩
+    simpa [cubeSum, cubeSum4] using hxv
+  · intro x hx y hy hxy
+    have e1 : x 0 = y 0 := by
+      have := congrArg (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1) hxy; simpa using this
+    have e2 : x 1 = y 1 := by
+      have := congrArg (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.2) hxy; simpa using this
+    have e3 : x 2 = y 2 := by
+      have := congrArg (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2.1) hxy; simpa using this
+    have e4 : x 3 = y 3 := by
+      have := congrArg (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.2.2) hxy; simpa using this
+    funext i
+    fin_cases i
+    · exact e1
+    · exact e2
+    · exact e3
+    · exact e4
+  · intro q hq
+    obtain ⟨hqmem, hqv⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hq1, hq2⟩ := Finset.mem_product.mp hqmem
+    obtain ⟨ha, hb⟩ := Finset.mem_product.mp hq1
+    obtain ⟨hc, hd⟩ := Finset.mem_product.mp hq2
+    refine ⟨![q.1.1, q.1.2, q.2.1, q.2.2], ?_, ?_⟩
+    · refine Finset.mem_filter.mpr ⟨?_, ?_⟩
+      · refine Fintype.mem_piFinset.mpr ?_
+        intro i
+        fin_cases i
+        · simpa using ha
+        · simpa using hb
+        · simpa using hc
+        · simpa using hd
+      · simpa [cubeSum, cubeSum4] using hqv
+    · simp
+
+/-! ### The chord multiplicity `r_*` and the rectangle sum (#5737 §2/§4) -/
+
+/-- The chord multiplicity `r_*(v) = #{(x,y) ∈ A² : x ≠ y, x³ - y³ = v}`. -/
+def rStar (A : Finset ℤ) (v : ℤ) : ℕ :=
+  ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ≠ p.2 ∧ p.1 ^ 3 - p.2 ^ 3 = v)).card
+
+/-- **The rectangle sum**: `Σ_{z,h,k ∈ V} r_*(z) r_*(z-h) r_*(z+k) r_*(z-h+k)`.
+This is the object whose `1/3`-power appears in `E₄ ≪ L²N⁴𝒬(V)^{1/3} + LN^{17/3}`: the three
+free parameters `(z,h,k)` are exactly what forces Hölder's conjugate exponent `3`. -/
+def rectSum (A : Finset ℤ) : ℕ :=
+  ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A,
+    rStar A z * rStar A (z - h) * rStar A (z + k) * rStar A (z - h + k)
+
+/-- Members of `V` have positive chord multiplicity. -/
+theorem one_le_rStar {A : Finset ℤ} {v : ℤ} (hv : v ∈ cubeDiffs A) : 1 ≤ rStar A v := by
+  obtain ⟨a, ha, b, hb, hne, hval⟩ := mem_cubeDiffs hv
+  unfold rStar
+  refine Finset.card_pos.mpr ⟨(a, b), ?_⟩
+  exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨ha, hb⟩, hne, hval⟩
+
+/-- `r_*` is bounded by the size of the box it is counted in. -/
+theorem rStar_le_card (A : Finset ℤ) (v : ℤ) : rStar A v ≤ A.card ^ 2 := by
+  unfold rStar
+  refine le_trans (Finset.card_filter_le _ _) ?_
+  rw [show ((A ×ˢ A).card) = A.card * A.card from Finset.card_product A A]
+  exact Nat.le_of_eq (by ring)
+
+/-- `r_*` is bounded by the divisor function: `r_*(v) ≤ 4 τ(|v|)` for `v ≠ 0`. -/
+theorem rStar_le_tau (A : Finset ℤ) {v : ℤ} (hv : v ≠ 0) :
+    rStar A v ≤ 4 * v.natAbs.divisors.card := by
+  unfold rStar
+  have h := diff_count_le 1 0 0 0 (by norm_num) A v hv
+  refine le_trans (Finset.card_le_card ?_) h
+  intro p hp
+  obtain ⟨hpmem, -, hpv⟩ := Finset.mem_filter.mp hp
+  exact Finset.mem_filter.mpr ⟨hpmem, by simpa using hpv⟩
+
+/-- **Same-sum four-endpoint identity** (CMR §3 eq (2)). For a cubic
+`P(X) = aX³ + bX² + cX + e` and `w + z = u + v`,
+`P(u) + P(v) - P(w) - P(z) = (3a(u+v) + 2b)(u-w)(u-z)`. -/
+theorem cubic_same_sum_identity (a b c e u v w z : ℤ) (hwz : w + z = u + v) :
+    (a * u ^ 3 + b * u ^ 2 + c * u + e) + (a * v ^ 3 + b * v ^ 2 + c * v + e)
+        - ((a * w ^ 3 + b * w ^ 2 + c * w + e) + (a * z ^ 3 + b * z ^ 2 + c * z + e))
+      = (3 * a * (u + v) + 2 * b) * (u - w) * (u - z) := by
+  have hz : z = u + v - w := by linarith
+  subst hz
+  ring
+
+/-- **The rectangle count is dominated by the rectangle sum.** Each admissible triple
+contributes `1` to the count and at least `1` (a product of positive chord multiplicities) to
+the sum. -/
+theorem rectCount_le_rectSum (A : Finset ℤ) :
+    rectCount (cubeDiffs A) ≤ rectSum A := by
+  -- indicator function on triples
+  set g : ((ℤ × ℤ) × ℤ) → ℕ := fun q =>
+    if (q.1.1 - q.1.2) ∈ cubeDiffs A ∧ (q.1.1 + q.2) ∈ cubeDiffs A
+      ∧ (q.1.1 - q.1.2 + q.2) ∈ cubeDiffs A then 1 else 0 with hg
+  have hcard : rectCount (cubeDiffs A)
+      = ∑ q ∈ (cubeDiffs A ×ˢ cubeDiffs A) ×ˢ cubeDiffs A, g q := by
+    unfold rectCount rectSet
+    rw [Finset.card_eq_sum_ones, Finset.sum_filter]
+  have hsplit : ∑ q ∈ (cubeDiffs A ×ˢ cubeDiffs A) ×ˢ cubeDiffs A, g q
+      = ∑ z ∈ cubeDiffs A, ∑ h ∈ cubeDiffs A, ∑ k ∈ cubeDiffs A, g ((z, h), k) := by
+    rw [Finset.sum_product, Finset.sum_product]
+  rw [hcard, hsplit]
+  unfold rectSum
+  refine Finset.sum_le_sum (fun z hz => Finset.sum_le_sum (fun h hh =>
+    Finset.sum_le_sum (fun k hk => ?_)))
+  by_cases hP : (z - h) ∈ cubeDiffs A ∧ (z + k) ∈ cubeDiffs A
+      ∧ (z - h + k) ∈ cubeDiffs A
+  · have hgv : g ((z, h), k) = 1 := by
+      simp only [hg]
+      rw [if_pos hP]
+    rw [hgv]
+    have h1 : 1 ≤ rStar A z := one_le_rStar hz
+    have h2 : 1 ≤ rStar A (z - h) := one_le_rStar hP.1
+    have h3 : 1 ≤ rStar A (z + k) := one_le_rStar hP.2.1
+    have h4 : 1 ≤ rStar A (z - h + k) := one_le_rStar hP.2.2
+    have h12 : 1 ≤ rStar A z * rStar A (z - h) := by
+      calc (1 : ℕ) = 1 * 1 := by ring
+        _ ≤ rStar A z * rStar A (z - h) := Nat.mul_le_mul h1 h2
+    have h34 : 1 ≤ rStar A (z + k) * rStar A (z - h + k) := by
+      calc (1 : ℕ) = 1 * 1 := by ring
+        _ ≤ rStar A (z + k) * rStar A (z - h + k) := Nat.mul_le_mul h3 h4
+    calc (1 : ℕ) = 1 * 1 := by ring
+      _ ≤ (rStar A z * rStar A (z - h)) * (rStar A (z + k) * rStar A (z - h + k)) :=
+          Nat.mul_le_mul h12 h34
+      _ = rStar A z * rStar A (z - h) * rStar A (z + k) * rStar A (z - h + k) := by ring
+  · have hgv : g ((z, h), k) = 0 := by
+      simp only [hg]
+      rw [if_neg hP]
+    rw [hgv]
+    exact Nat.zero_le _
+
+/-- **Interface (not yet derived publicly).** The 6-difference rectangle bound of #5737 §2:
+`E₄ ≤ C · (L² N⁴ 𝒬(V)^{1/3} + L N^{17/3})`.
+
+The subagent audit of 2026-12-03 established that the two Cauchy–Schwarz steps and the
+Hölder step yielding this inequality are **not written down in any public source**: the
+inequality occurs only as a conclusion, in #5737 §2 and in the `goldbach-eighth-moment-notes`
+README table (row "6 轮", theorem D). The closest fully-derived analogue is the HRPC chain in
+`CubicMomentResearch@f318a42`, `EXP_GEN3_FINAL_01_Expert4_HRPC.md` theorem 2.1, whose `N^{17/3}`
+comes from the `k = 2` degenerate term `H₄²N³r` at `H₄ ≍ N r^{-1/3}`, `r ≍ N²`; its main term
+is however `N⁴ L_F^{3/4}`, not `L²N⁴𝒬(V)^{1/3}`.
+
+This `def` records the shape so that everything downstream is machine-checkable once the
+missing derivation is supplied. -/
+def RectangleBound (A : Finset ℤ) (L : ℕ) : Prop :=
+  ∃ C : ℝ, 0 < C ∧ (E4 A : ℝ)
+      ≤ C * ((L : ℝ) ^ 2 * ((A.card : ℝ) ^ 4
+            * (rectCount (cubeDiffs A) : ℝ) ^ ((1 : ℝ) / 3))
+          + (L : ℝ) * (A.card : ℝ) ^ ((17 : ℝ) / 3))
+
+/-! ### The D8 reduction skeleton (CMR `01_D8_*.md` §1 + §4 eq (4))
+
+The frozen claim counts the 8-tuples satisfying `F0`–`F6`; CMR §4 relates it to the full
+collision count by `0 ≤ E₄ − |𝒱| ≪ M^ε N⁵`. Here we machine-check the set-theoretic half of
+that reduction: `𝒱` is contained in the collision set, and the collision set is covered by `𝒱`
+together with the six violation classes. The analytic bounds for the violation classes are the
+content of CMR §4's table and are recorded below as interfaces. -/
+namespace D8
+
+/-- The sum of a cubic `P` over a quadruple. -/
+def psum (P : Polynomial ℤ) (x : Fin 4 → ℕ) : ℤ := ∑ i, Polynomial.eval (↑(x i) : ℤ) P
+
+/-- The eight endpoints of a pair of quadruples. -/
+def eightEnds (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Finset ℕ :=
+  (Finset.univ.image q.1) ∪ (Finset.univ.image q.2)
+
+/-- The box `A⁴`. -/
+def boxN (A : Finset ℕ) : Finset (Fin 4 → ℕ) := Fintype.piFinset (fun _ : Fin 4 => A)
+
+/-- `F0`: equal `P`-sums. -/
+def F0 (P : Polynomial ℤ) (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := psum P q.1 = psum P q.2
+
+/-- `F1`: the eight endpoints are pairwise distinct. -/
+def F1 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := (eightEnds q).card = 8
+
+/-- `F1'`: the cross-side endpoints differ (`x i ≠ y j` for all `i, j`). -/
+def F1cross (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop := ∀ i j : Fin 4, q.1 i ≠ q.2 j
+
+/-- `F2`/`F3`: no cross-side equal pair-sums and no equal pair-square-sums. -/
+def F23 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+  ∀ i j : Fin 4 × Fin 4, i.1 ≠ i.2 → j.1 ≠ j.2 →
+    q.1 i.1 + q.1 i.2 ≠ q.2 j.1 + q.2 j.2
+      ∧ q.1 i.1 ^ 2 + q.1 i.2 ^ 2 ≠ q.2 j.1 ^ 2 + q.2 j.2 ^ 2
+
+/-- `F4`: total sums differ by more than `2`. -/
+def F4 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+  2 < |(∑ i, (↑(q.1 i) : ℤ)) - (∑ i, (↑(q.2 i) : ℤ))|
+
+/-- `F5`: no shifted-sum coincidence. -/
+def F5 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+  ∀ i j : Fin 4, (∑ k, (↑(q.1 k) : ℤ)) - (↑(q.1 i) : ℤ)
+    ≠ (∑ k, (↑(q.2 k) : ℤ)) - (↑(q.2 j) : ℤ)
+
+/-- `F6`: no doubled-plus-single coincidence, in either direction. -/
+def F6 (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : Prop :=
+  (∀ i j k : Fin 4, (∑ m, (↑(q.1 m) : ℤ)) - (↑(q.1 i) : ℤ)
+      ≠ 2 * (↑(q.2 j) : ℤ) + (↑(q.2 k) : ℤ))
+    ∧ (∀ i j k : Fin 4, (∑ m, (↑(q.2 m) : ℤ)) - (↑(q.2 i) : ℤ)
+      ≠ 2 * (↑(q.1 j) : ℤ) + (↑(q.1 k) : ℤ))
+
+/-- The frozen set `𝒱`: `F0` together with all the non-degeneracy conditions. -/
+noncomputable def viSet (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact ((boxN A ×ˢ boxN A).filter (fun q => F0 P q ∧ F1cross q ∧ F23 q ∧ F1 q
+    ∧ F4 q ∧ F5 q ∧ F6 q))
+
+/-- The collision set: `F0` only — this is `E₄`. -/
+noncomputable def collisionSet (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact ((boxN A ×ˢ boxN A).filter (fun q => F0 P q))
+
+/-- **Lower half of CMR §4 eq (4)**: `𝒱 ⊆ E₄`, i.e. `|𝒱| ≤ E₄`. -/
+theorem viSet_subset_collision (A : Finset ℕ) (P : Polynomial ℤ) :
+    viSet A P ⊆ collisionSet A P := by
+  classical
+  intro q hq
+  unfold viSet at hq
+  obtain ⟨hqmem, h0, -⟩ := Finset.mem_filter.mp hq
+  exact Finset.mem_filter.mpr ⟨hqmem, h0⟩
+
+theorem viSet_card_le_collision (A : Finset ℕ) (P : Polynomial ℤ) :
+    (viSet A P).card ≤ (collisionSet A P).card :=
+  Finset.card_le_card (viSet_subset_collision A P)
+
+/-- The part of the collision set that violates at least one non-degeneracy condition. -/
+noncomputable def badSet (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬(F1cross q ∧ F23 q ∧ F1 q ∧ F4 q ∧ F5 q ∧ F6 q))
+
+/-- **Covering step of CMR §4 eq (4)**: the collision set is `𝒱` together with the bad part. -/
+theorem collisionSet_subset (A : Finset ℕ) (P : Polynomial ℤ) :
+    collisionSet A P ⊆ viSet A P ∪ badSet A P := by
+  classical
+  intro q hq
+  by_cases h : F1cross q ∧ F23 q ∧ F1 q ∧ F4 q ∧ F5 q ∧ F6 q
+  · refine Finset.mem_union_left _ ?_
+    unfold viSet
+    obtain ⟨hqmem, h0⟩ := Finset.mem_filter.mp hq
+    exact Finset.mem_filter.mpr ⟨hqmem, h0, h.1, h.2.1, h.2.2.1, h.2.2.2.1,
+      h.2.2.2.2.1, h.2.2.2.2.2⟩
+  · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hq, h⟩)
+
+/-- **CMR §4 eq (4), set-theoretic form**: `E₄ ≤ |𝒱| + #(bad)`. -/
+theorem collision_card_le (A : Finset ℕ) (P : Polynomial ℤ) :
+    (collisionSet A P).card ≤ (viSet A P).card + (badSet A P).card := by
+  classical
+  calc (collisionSet A P).card ≤ (viSet A P ∪ badSet A P).card :=
+        Finset.card_le_card (collisionSet_subset A P)
+    _ ≤ (viSet A P).card + (badSet A P).card := Finset.card_union_le _ _
+
+/-! #### The six violation classes (CMR §4 table) -/
+
+/-- Violation of `F1'` (a cross-side endpoint coincidence). -/
+noncomputable def violCross (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F1cross q)
+
+/-- Violation of `F2`/`F3`. -/
+noncomputable def violF23 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F23 q)
+
+/-- Violation of `F1` (fewer than eight distinct endpoints). -/
+noncomputable def violF1 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F1 q)
+
+/-- Violation of `F4`. -/
+noncomputable def violF4 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F4 q)
+
+/-- Violation of `F5`. -/
+noncomputable def violF5 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F5 q)
+
+/-- Violation of `F6`. -/
+noncomputable def violF6 (A : Finset ℕ) (P : Polynomial ℤ) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (collisionSet A P).filter (fun q => ¬ F6 q)
+
+/-- The bad set is covered by the six violation classes. -/
+theorem badSet_subset_violations (A : Finset ℕ) (P : Polynomial ℤ) :
+    badSet A P ⊆ violCross A P ∪ (violF23 A P ∪ (violF1 A P ∪ (violF4 A P ∪
+      (violF5 A P ∪ violF6 A P)))) := by
+  classical
+  intro q hq
+  have hcol : q ∈ collisionSet A P := (Finset.mem_filter.mp hq).1
+  have hnot : ¬(F1cross q ∧ F23 q ∧ F1 q ∧ F4 q ∧ F5 q ∧ F6 q) := (Finset.mem_filter.mp hq).2
+  by_cases h1 : F1cross q
+  · by_cases h2 : F23 q
+    · by_cases h3 : F1 q
+      · by_cases h4 : F4 q
+        · by_cases h5 : F5 q
+          · have h6 : ¬ F6 q := by
+              intro h6
+              exact hnot ⟨h1, h2, h3, h4, h5, h6⟩
+            exact Finset.mem_union_right _ (Finset.mem_union_right _ (Finset.mem_union_right _
+              (Finset.mem_union_right _ (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hcol, h6⟩)))))
+          · exact Finset.mem_union_right _ (Finset.mem_union_right _ (Finset.mem_union_right _
+              (Finset.mem_union_right _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h5⟩)))))
+        · exact Finset.mem_union_right _ (Finset.mem_union_right _ (Finset.mem_union_right _
+            (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h4⟩))))
+      · exact Finset.mem_union_right _ (Finset.mem_union_right _
+          (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h3⟩)))
+    · exact Finset.mem_union_right _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h2⟩))
+  · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h1⟩)
+
+/-- **Cardinality splitting (CMR §4 table, set level).** -/
+theorem badSet_card_le (A : Finset ℕ) (P : Polynomial ℤ) :
+    (badSet A P).card ≤ (violCross A P).card + (violF23 A P).card + (violF1 A P).card
+      + (violF4 A P).card + (violF5 A P).card + (violF6 A P).card := by
+  classical
+  have h1 := Finset.card_le_card (badSet_subset_violations A P)
+  have h2 := Finset.card_union_le (violCross A P) (violF23 A P ∪ (violF1 A P ∪ (violF4 A P ∪
+    (violF5 A P ∪ violF6 A P))))
+  have h3 := Finset.card_union_le (violF23 A P) (violF1 A P ∪ (violF4 A P ∪ (violF5 A P ∪ violF6 A P)))
+  have h4 := Finset.card_union_le (violF1 A P) (violF4 A P ∪ (violF5 A P ∪ violF6 A P))
+  have h5 := Finset.card_union_le (violF4 A P) (violF5 A P ∪ violF6 A P)
+  have h6 := Finset.card_union_le (violF5 A P) (violF6 A P)
+  omega
+
+/-! #### Interfaces for the violation bounds (CMR §4 table) -/
+
+/-- `f` is bounded by `C(ε) M^ε N⁵` uniformly over `A ⊆ [1,M]`. -/
+def N5Bound (f : Finset ℕ → Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ))) : Prop :=
+  ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M → ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+    ((f A).card : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5
+
+/-- **Interface (CMR §4 table, "D8 仍开放" beyond this point).** Each of the six violation
+classes is `≪_ε M^ε N⁵`; that is CMR §4's table, whose per-row counting arguments are:
+
+* `F1` cross-side: one common endpoint (`N` ways) and a `3`-endpoint energy `E₃ ≤ N²E₂` — `N⁵`;
+* `F1` same-side: fix the repeated endpoint and use the two-variable value-sum bound — `N⁵`;
+* `F2`: `Σ_l c_A(l) c'_A(-l)` via the same-sum identity (CMR eq (2), formalised as
+  `cubic_same_sum_identity`) — `N⁴`;
+* `F3`: at most `4τ(m)` two-square representations — `N⁴` (our `rStar_le_tau` is the
+  corresponding difference-kernel statement);
+* `F4`: the two-parameter sixth moment `O(M^ηN³)` times the trivial `N²` — `N⁵`;
+* `F5`: fixed pair plus the nonzero-difference bound (`diff_count_le`) — `N⁵`;
+* `F6`: `E₂²` — `N⁴`.
+
+Machine-checking these rows is the remaining analytic work; this `def` records exactly what is
+missing, so that the reduction below is unconditional in its combinatorics. -/
+def D8ViolationBound (P : Polynomial ℤ) : Prop :=
+  N5Bound (fun A => violCross A P) ∧ N5Bound (fun A => violF23 A P)
+    ∧ N5Bound (fun A => violF1 A P) ∧ N5Bound (fun A => violF4 A P)
+    ∧ N5Bound (fun A => violF5 A P) ∧ N5Bound (fun A => violF6 A P)
+
+/-- **CMR §4 eq (4), conditional form.** Given the six violation bounds, the collision count is
+the frozen count plus `O_ε(M^ε N⁵)`:
+`E₄ ≤ |𝒱| + C(ε) M^ε N⁵`. -/
+theorem collision_card_le_viSet_add (P : Polynomial ℤ) (h : D8ViolationBound P) :
+    ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M →
+      ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+      ((collisionSet A P).card : ℝ)
+        ≤ ((viSet A P).card : ℝ) + C * (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) := by
+  classical
+  intro ε hε
+  obtain ⟨hA1, hA2, hA3, hA4, hA5, hA6⟩ := h
+  obtain ⟨C1, hC1, h1⟩ := hA1 ε hε
+  obtain ⟨C2, hC2, h2⟩ := hA2 ε hε
+  obtain ⟨C3, hC3, h3⟩ := hA3 ε hε
+  obtain ⟨C4, hC4, h4⟩ := hA4 ε hε
+  obtain ⟨C5, hC5, h5⟩ := hA5 ε hε
+  obtain ⟨C6, hC6, h6⟩ := hA6 ε hε
+  refine ⟨C1 + C2 + C3 + C4 + C5 + C6, by positivity, ?_⟩
+  intro M hM A hA
+  have e1 := h1 M hM A hA
+  have e2 := h2 M hM A hA
+  have e3 := h3 M hM A hA
+  have e4 := h4 M hM A hA
+  have e5 := h5 M hM A hA
+  have e6 := h6 M hM A hA
+  set B : ℝ := (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) with hB
+  have hsplit := badSet_card_le A P
+  have hMpos : (0 : ℝ) ≤ (M : ℝ) ^ ε := Real.rpow_nonneg (by positivity) _
+  have hNpos : (0 : ℝ) ≤ ((A.card : ℝ) ^ 5) := by positivity
+  have hBnn : 0 ≤ B := by
+    rw [hB]
+    positivity
+  have hcast : (((badSet A P).card : ℝ))
+      ≤ ((violCross A P).card : ℝ) + ((violF23 A P).card : ℝ) + ((violF1 A P).card : ℝ)
+        + ((violF4 A P).card : ℝ) + ((violF5 A P).card : ℝ) + ((violF6 A P).card : ℝ) := by
+    exact_mod_cast hsplit
+  have hchain : (((collisionSet A P).card : ℝ))
+      ≤ ((viSet A P).card : ℝ) + ((badSet A P).card : ℝ) := by
+    exact_mod_cast collision_card_le A P
+  have hsum : ((violCross A P).card : ℝ) + ((violF23 A P).card : ℝ) + ((violF1 A P).card : ℝ)
+      + ((violF4 A P).card : ℝ) + ((violF5 A P).card : ℝ) + ((violF6 A P).card : ℝ)
+      ≤ (C1 + C2 + C3 + C4 + C5 + C6) * B := by
+    have hb1 : ((violCross A P).card : ℝ) ≤ C1 * B := by
+      rw [hB]
+      linarith [e1]
+    have hb2 : ((violF23 A P).card : ℝ) ≤ C2 * B := by
+      rw [hB]
+      linarith [e2]
+    have hb3 : ((violF1 A P).card : ℝ) ≤ C3 * B := by
+      rw [hB]
+      linarith [e3]
+    have hb4 : ((violF4 A P).card : ℝ) ≤ C4 * B := by
+      rw [hB]
+      linarith [e4]
+    have hb5 : ((violF5 A P).card : ℝ) ≤ C5 * B := by
+      rw [hB]
+      linarith [e5]
+    have hb6 : ((violF6 A P).card : ℝ) ≤ C6 * B := by
+      rw [hB]
+      linarith [e6]
+    nlinarith [hb1, hb2, hb3, hb4, hb5, hb6, hBnn]
+  linarith [hchain, hcast, hsum]
+
+/-- **Direction 1 of the D8 equivalence.** If the full collision count is `≪_ε M^ε N⁵` then so
+is the frozen count — because `𝒱 ⊆ E₄`. -/
+theorem viSet_N5_of_collision_N5 (P : Polynomial ℤ)
+    (h : ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M →
+      ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+      ((collisionSet A P).card : ℝ) ≤ C * (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5)) :
+    ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M →
+      ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+      ((viSet A P).card : ℝ) ≤ C * (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) := by
+  classical
+  intro ε hε
+  obtain ⟨C, hC, hb⟩ := h ε hε
+  refine ⟨C, hC, ?_⟩
+  intro M hM A hA
+  have h1 : ((viSet A P).card : ℝ) ≤ ((collisionSet A P).card : ℝ) := by
+    exact_mod_cast viSet_card_le_collision A P
+  linarith [hb M hM A hA]
+
+/-- **Direction 2 of the D8 equivalence.** If the frozen count is `≪_ε M^ε N⁵` and the six
+violation classes are too, then the full collision count is `≪_ε M^ε N⁵`. -/
+theorem collision_N5_of_viSet_N5 (P : Polynomial ℤ) (hviol : D8ViolationBound P)
+    (h : ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M →
+      ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+      ((viSet A P).card : ℝ) ≤ C * (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5)) :
+    ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M →
+      ∀ A : Finset ℕ, A ⊆ Finset.Icc 1 M →
+      ((collisionSet A P).card : ℝ) ≤ C * (M : ℝ) ^ ε * ((A.card : ℝ) ^ 5) := by
+  classical
+  intro ε hε
+  obtain ⟨Cv, hCv, hv⟩ := h ε hε
+  obtain ⟨Cb, hCb, hb⟩ := collision_card_le_viSet_add P hviol ε hε
+  refine ⟨Cv + Cb, by positivity, ?_⟩
+  intro M hM A hA
+  have e1 := hv M hM A hA
+  have e2 := hb M hM A hA
+  linarith [e1, e2]
+
+/-! #### The two-square fibre: moment form of the `F3` row -/
+
+/-- Pairs of `A` whose squares sum to `m`. -/
+def r2pair (A : Finset ℕ) (m : ℕ) : ℕ :=
+  ((A ×ˢ A).filter (fun p : ℕ × ℕ => p.1 ^ 2 + p.2 ^ 2 = m)).card
+
+/-- The attainable two-square sums. -/
+def sumSqImage (A : Finset ℕ) : Finset ℕ := (A ×ˢ A).image (fun p : ℕ × ℕ => p.1 ^ 2 + p.2 ^ 2)
+
+/-- The two-square fibres sum to `N²`. -/
+theorem sum_r2pair_eq (A : Finset ℕ) : ∑ m ∈ sumSqImage A, r2pair A m = A.card ^ 2 := by
+  unfold r2pair sumSqImage
+  rw [← Finset.card_eq_sum_card_fiberwise (f := fun p : ℕ × ℕ => p.1 ^ 2 + p.2 ^ 2)
+    (t := (A ×ˢ A).image (fun p : ℕ × ℕ => p.1 ^ 2 + p.2 ^ 2))
+    (fun p hp => Finset.mem_image_of_mem _ hp)]
+  rw [show ((A ×ˢ A).card) = A.card * A.card from Finset.card_product A A]
+  ring
+
+/-- **Moment form of the two-square fibre bound** (the `F3` row of CMR §4's table): if every
+fibre is at most `L₂` then `Σ_m r₂(m)² ≤ L₂ N²`. With `L₂ ≪_ε M^ε` (the two-squares divisor
+bound, cf. `sumSqBound`) this is the `M^ε N²` input that row consumes. -/
+theorem sumSq_moment_le (A : Finset ℕ) (L2 : ℕ) (hL2 : ∀ m, r2pair A m ≤ L2) :
+    ∑ m ∈ sumSqImage A, (r2pair A m) ^ 2 ≤ L2 * A.card ^ 2 := by
+  have h1 : ∀ m ∈ sumSqImage A, (r2pair A m) ^ 2 ≤ L2 * r2pair A m := by
+    intro m hm
+    calc (r2pair A m) ^ 2 = r2pair A m * r2pair A m := by ring
+      _ ≤ L2 * r2pair A m := Nat.mul_le_mul_right _ (hL2 m)
+  calc ∑ m ∈ sumSqImage A, (r2pair A m) ^ 2
+      ≤ ∑ m ∈ sumSqImage A, L2 * r2pair A m := Finset.sum_le_sum h1
+    _ = L2 * ∑ m ∈ sumSqImage A, r2pair A m := (Finset.mul_sum _ _ _).symm
+    _ = L2 * A.card ^ 2 := by rw [sum_r2pair_eq]
+
+end D8
+
+end CubicSupport
+
+/-! ### Divisor growth `τ ≪_ε n^ε`: engine
+
+On a prime power `p^e` the divisor count is `e + 1`; the growth of `e + 1` is matched
+by `(p^δ)^e` once `p^δ > 1`, which is the following elementary domination lemma
+(note that no limits are used: the constant is produced by induction). -/
