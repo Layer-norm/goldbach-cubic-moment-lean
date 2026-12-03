@@ -140,3 +140,66 @@ Hence `E_* = Σ_t S_t² ≪ L²N⁴𝒬(V)^{1/3} + 2^{1/3}LN^{17/3}`, with no H�
 
 Corrections welcome — especially on the `𝒬(V)`-versus-`L_F³/r` reading of the effective rectangle
 count.
+
+## Update 2026-12-03 (night) — CMR §3's bivariate value-sum bound, and the HRPC `L_F` engine
+
+### The bivariate value-sum bound (CMR §3)
+
+The analytic input shared by all six violation classes of the `D8` reduction: for a cubic
+`P(X) = aX³ + bX² + cX + e` with `a ≠ 0`,
+
+```
+#{(u,v) ∈ A² : P(u) + P(v) = t}  ≤  4 τ(|27a²t − 2C₀|),      C₀ = 27a²e + 2b³ − 9abc.
+```
+
+| Declaration | Statement |
+|---|---|
+| `cubic_affine` | `27a²P(u) = U³ + B₀U + C₀` with `U = 3au + b`, `B₀ = 9ac − 3b²` |
+| **`cubic_value_sum_factor`** | **`27a²(P(u)+P(v)) − 2C₀ = (U+V)(U² − UV + V² + B₀)`** |
+| `affine_sum`, `affine_sq_sub`, `affine_diff_sq`, `affine_inj` | bookkeeping for the affine images |
+| `pair_eq_or_swap` | a prescribed sum and product determine the pair up to a swap |
+| `valueSumFibre` | `{(u,v) ∈ A² : P(u)+P(v) = t}` |
+| `valueSum_dvd` | `(U+V) ∣ (27a²t − 2C₀)` |
+| `valueSum_fibre_le_two` | at most two pairs per prescribed nonzero affine sum |
+| `int_dvd_card_le` | a set of nonzero divisors of `N` has at most `2τ(|N|)` elements |
+| **`valueSum_card_le`** | **the bound above** |
+
+This is the same theorem as `cubic_pair_sum_fiber_bound` in
+[`Flatseafly/goldbach-eighth-moment-notes`](https://github.com/Flatseafly/goldbach-eighth-moment-notes)
+(`lean/DraftCubicMahlerAffineProof.lean`), reached independently; the two versions can be
+cross-checked (theirs carries explicit coefficient bounds, this one gives `4τ(|N|)`).
+
+### The HRPC `L_F` energy engine
+
+`L_F(Z;H) = max_h ‖w_{h,F} * w_{h,F}‖²_{ℓ²}` is the energy of an `h`-step difference count. Its
+two abstract inequalities are now machine-checked:
+
+| Declaration | Statement |
+|---|---|
+| `convMult`, `convE` | the convolution multiplicity and its second-order energy |
+| **`convE_ge`** | `(Σ r)² ≤ #S · convE` (Cauchy–Schwarz) |
+| **`convE_le`** | `convE ≤ M · Σ r` (maximal multiplicity times total mass) |
+| **`cubic_step_diff`** | `4(F(z+h) − F(z)) = 3h(2z+h)² + h³ + 4κh` |
+| `step_diff_determines_sq` | for `h ≠ 0` the step difference determines `(2z+h)²` |
+
+**Caveat, recorded deliberately.** `cubic_step_diff` presumes that the index step and the value
+step coincide (`z_{i+h} = z_i + h`), i.e. that `Z` is an arithmetic progression. With the AP
+structure one gets `r(t) ≤ r₂(4t) ≤ 4τ(4t) ≪ M^ε`, hence `(n−h)² ≤ L_F ≪_ε M^ε n²` — HRPC's
+`𝒯₄` at the optimal `η₀ = 2/3 − ε` — **in the AP case only**. For general `Z` the identity fails
+(counterexample: `F(z)=z³`, `z=5`, index step `h=1`, value step `3`: the left side is `387` while
+the `h`-formula gives `127`), and `𝒯₄` for general `Z` remains open.
+
+### Cross-reference to `#6911`
+
+The `#6911` progress report and its README state: *"尚未突破的核心硬核：任意无结构临界稀疏集合
+（N ≍ M^{1/2}）的全局固定幂次节省 κ>0 仍未解决"* — independently the same verdict as the
+`N^{17/3}` floor of the `#5737` chain. Two of their verified lemmas are direct inputs for our six
+violation classes:
+
+* `cubic_triple_rectangle_fiber_bound`: `S.card ≤ 24 τ(Δ)²`, `Δ = T₁₁ − T₁₀ − T₀₁ + T₀₀ ≠ 0`
+  (rectangle rigidity — the missing piece behind `RectangleBound`);
+* `mahler_affine_sixth_energy_bound`: `≤ C M^ε N³` (the two-parameter sixth moment, our `F4` row).
+
+Their excluded models (Round 31: `x³ mod L` spread with all sixteen strips distinct but
+`C₄^distinct = 0`; Round 32: even global injectivity of `x³ mod L²` with `r_{L²}(c) ≤ 1` gives
+`C₄^distinct ≫ S⁵`) show that any `D8` route resting only on local `p`-adic structure must fail.

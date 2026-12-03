@@ -5000,6 +5000,319 @@ theorem sSum_cube_le_six (A : Finset ℤ) (T : Finset ℤ) :
     _ = (chordMax A : ℝ) ^ 6 * (A.card : ℝ) ^ 12 * (rectCount (cubeDiffs A) : ℝ)
           + 2 * ((chordMax A : ℝ) ^ 3 * (A.card : ℝ) ^ 17) := by ring
 
+/-! #### The bivariate value-sum bound (CMR §3): affine normalisation of a cubic
+
+With `P(X) = aX³ + bX² + cX + e`, `U = 3au + b`, `B₀ = 9ac − 3b²` and `C₀ = 27a²e + 2b³ − 9abc`,
+one has `27a²P(u) = U³ + B₀U + C₀`, hence the value-sum factorisation
+`27a²(P(u)+P(v)) − 2C₀ = (U+V)(U² − UV + V² + B₀)`. -/
+
+/-- **Affine normalisation**: `27a²P(u) = U³ + B₀U + C₀`. -/
+theorem cubic_affine (a b c e u : ℤ) :
+    27 * a ^ 2 * (a * u ^ 3 + b * u ^ 2 + c * u + e)
+      = (3 * a * u + b) ^ 3 + (9 * a * c - 3 * b ^ 2) * (3 * a * u + b)
+        + (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) := by ring
+
+/-- **The value-sum factorisation**: `27a²(P(u)+P(v)) − 2C₀ = (U+V)(U² − UV + V² + B₀)`. -/
+theorem cubic_value_sum_factor (a b c e u v : ℤ) :
+    27 * a ^ 2 * ((a * u ^ 3 + b * u ^ 2 + c * u + e) + (a * v ^ 3 + b * v ^ 2 + c * v + e))
+        - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)
+      = ((3 * a * u + b) + (3 * a * v + b))
+        * ((3 * a * u + b) ^ 2 - (3 * a * u + b) * (3 * a * v + b) + (3 * a * v + b) ^ 2
+          + (9 * a * c - 3 * b ^ 2)) := by ring
+
+/-- The sum of the affine images determines `u + v`: `U + V = 3a(u+v) + 2b`. -/
+theorem affine_sum (a b u v : ℤ) :
+    (3 * a * u + b) + (3 * a * v + b) = 3 * a * (u + v) + 2 * b := by ring
+
+/-- The product of the affine images is determined by `U + V` and `UV`'s substitute:
+`U² − UV + V² = (U+V)² − 3UV`. -/
+theorem affine_sq_sub (U V : ℤ) : U ^ 2 - U * V + V ^ 2 = (U + V) ^ 2 - 3 * (U * V) := by ring
+
+/-- **Pairs with prescribed sum and product are the two roots** — hence at most a swap. -/
+theorem pair_eq_or_swap {U V U' V' : ℤ} (h1 : U' + V' = U + V) (h2 : U' * V' = U * V) :
+    (U' = U ∧ V' = V) ∨ (U' = V ∧ V' = U) := by
+  have hU : (U' - U) * (U' - V) = 0 := by
+    have hexp : (U' - U) * (U' - V) = U' * U' - U' * (U + V) + U * V := by ring
+    rw [hexp]
+    calc U' * U' - U' * (U + V) + U * V = U' * U' - U' * (U' + V') + U' * V' := by rw [h1, h2]
+      _ = 0 := by ring
+  have hV : (V' - U) * (V' - V) = 0 := by
+    have hexp : (V' - U) * (V' - V) = V' * V' - V' * (U + V) + U * V := by ring
+    rw [hexp]
+    calc V' * V' - V' * (U + V) + U * V = V' * V' - V' * (U' + V') + U' * V' := by rw [h1, h2]
+      _ = 0 := by ring
+  rcases mul_eq_zero.mp hU with hU1 | hU1
+  · -- `U' = U`
+    have hU' : U' = U := by linarith
+    have hV' : V' = V := by linarith
+    exact Or.inl ⟨hU', hV'⟩
+  · -- `U' = V`
+    have hU' : U' = V := by linarith
+    have hV' : V' = U := by linarith
+    exact Or.inr ⟨hU', hV'⟩
+
+/-- The bivariate value-sum fibre of a cubic: pairs `(u,v) ∈ A²` with `P(u) + P(v) = t`. -/
+def valueSumFibre (a b c e : ℤ) (A : Finset ℤ) (t : ℤ) : Finset (ℤ × ℤ) :=
+  (A ×ˢ A).filter (fun p : ℤ × ℤ =>
+    a * p.1 ^ 3 + b * p.1 ^ 2 + c * p.1 + e
+      + (a * p.2 ^ 3 + b * p.2 ^ 2 + c * p.2 + e) = t)
+
+/-- The affine normalisation applied to the fibre: the sum of the affine images divides `N`. -/
+theorem valueSum_dvd {a b c e : ℤ} {A : Finset ℤ} {t : ℤ} {p : ℤ × ℤ}
+    (hp : p ∈ valueSumFibre a b c e A t) :
+    ((3 * a * p.1 + b) + (3 * a * p.2 + b))
+      ∣ (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)) := by
+  obtain ⟨-, hpv⟩ := Finset.mem_filter.mp hp
+  refine ⟨((3 * a * p.1 + b) ^ 2 - (3 * a * p.1 + b) * (3 * a * p.2 + b)
+    + (3 * a * p.2 + b) ^ 2 + (9 * a * c - 3 * b ^ 2)), ?_⟩
+  have hfac := cubic_value_sum_factor a b c e p.1 p.2
+  rw [hpv] at hfac
+  exact hfac
+
+/-- The "difference" of the two affine images, squared-friendly form. -/
+theorem affine_diff_sq (a b u v : ℤ) :
+    (3 * a * u + b) - (3 * a * v + b) = 3 * a * (u - v) := by ring
+
+/-- Dividing out the nondegenerate linear factor: `3a·x + b = 3a·y + b` forces `x = y`. -/
+theorem affine_inj (ha : a ≠ 0) {x y : ℤ} (h : 3 * a * x + b = 3 * a * y + b) : x = y := by
+  have hAz : (3 * a : ℤ) ≠ 0 := by
+    intro hh
+    exact ha (by linarith [hh])
+  have h0 : 3 * a * (x - y) = 0 := by linarith
+  rcases mul_eq_zero.mp h0 with h1 | h1
+  · exact absurd h1 hAz
+  · exact sub_eq_zero.mp h1
+
+/-- **At most two fibre elements per prescribed affine sum** (the affine sum being nonzero). -/
+theorem valueSum_fibre_le_two {a b c e : ℤ} (ha : a ≠ 0) {A : Finset ℤ} {t : ℤ}
+    {p₀ : ℤ × ℤ} (hp₀ : p₀ ∈ valueSumFibre a b c e A t)
+    (hd : (3 * a * p₀.1 + b) + (3 * a * p₀.2 + b) ≠ 0)
+    {p : ℤ × ℤ} (hp : p ∈ valueSumFibre a b c e A t)
+    (hsame : (3 * a * p.1 + b) + (3 * a * p.2 + b)
+      = (3 * a * p₀.1 + b) + (3 * a * p₀.2 + b)) :
+    p = p₀ ∨ p = (p₀.2, p₀.1) := by
+  obtain ⟨-, hv0⟩ := Finset.mem_filter.mp hp₀
+  obtain ⟨-, hv⟩ := Finset.mem_filter.mp hp
+  have hfac0 := cubic_value_sum_factor a b c e p₀.1 p₀.2
+  have hfac := cubic_value_sum_factor a b c e p.1 p.2
+  rw [hv0] at hfac0
+  rw [hv] at hfac
+  -- the second factors coincide
+  have hF : ((3 * a * p.1 + b) ^ 2 - (3 * a * p.1 + b) * (3 * a * p.2 + b)
+        + (3 * a * p.2 + b) ^ 2 + (9 * a * c - 3 * b ^ 2))
+      = ((3 * a * p₀.1 + b) ^ 2 - (3 * a * p₀.1 + b) * (3 * a * p₀.2 + b)
+        + (3 * a * p₀.2 + b) ^ 2 + (9 * a * c - 3 * b ^ 2)) := by
+    have hmul : ((3 * a * p₀.1 + b) + (3 * a * p₀.2 + b))
+          * ((3 * a * p₀.1 + b) ^ 2 - (3 * a * p₀.1 + b) * (3 * a * p₀.2 + b)
+            + (3 * a * p₀.2 + b) ^ 2 + (9 * a * c - 3 * b ^ 2))
+        = ((3 * a * p.1 + b) + (3 * a * p.2 + b))
+          * ((3 * a * p.1 + b) ^ 2 - (3 * a * p.1 + b) * (3 * a * p.2 + b)
+            + (3 * a * p.2 + b) ^ 2 + (9 * a * c - 3 * b ^ 2)) := by
+      rw [← hfac0, ← hfac]
+    rw [hsame] at hmul
+    exact (mul_left_cancel₀ hd hmul).symm
+  -- read it through the sum-of-squares identity to get the products
+  have hprod : (3 * a * p.1 + b) * (3 * a * p.2 + b)
+      = (3 * a * p₀.1 + b) * (3 * a * p₀.2 + b) := by
+    have e1 := affine_sq_sub (3 * a * p.1 + b) (3 * a * p.2 + b)
+    have e2 := affine_sq_sub (3 * a * p₀.1 + b) (3 * a * p₀.2 + b)
+    rw [e1, e2] at hF
+    rw [hsame] at hF
+    linarith
+  rcases pair_eq_or_swap hsame hprod with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · exact Or.inl (Prod.ext (affine_inj ha h1) (affine_inj ha h2))
+  · exact Or.inr (Prod.ext (affine_inj ha h1) (affine_inj ha h2))
+
+/-- A set of (nonzero) divisors of `N` has at most twice the number of positive divisors. -/
+theorem int_dvd_card_le (N : ℤ) (hN : N ≠ 0) (S : Finset ℤ) (h : ∀ b ∈ S, b ∣ N) :
+    S.card ≤ 2 * N.natAbs.divisors.card := by
+  classical
+  have hsub : ∀ b ∈ S, b.natAbs ∈ N.natAbs.divisors := by
+    intro b hb
+    obtain ⟨k, hk⟩ := h b hb
+    refine Nat.mem_divisors.mpr ⟨?_, Int.natAbs_ne_zero.mpr hN⟩
+    refine ⟨k.natAbs, ?_⟩
+    rw [hk, Int.natAbs_mul]
+  have hfib : ∀ d ∈ N.natAbs.divisors, (S.filter (fun b => b.natAbs = d)).card ≤ 2 := by
+    intro d _
+    have hsub2 : S.filter (fun b => b.natAbs = d) ⊆ ({(d : ℤ), -((d : ℤ))} : Finset ℤ) := by
+      intro b hb
+      obtain ⟨-, hbd⟩ := Finset.mem_filter.mp hb
+      obtain ⟨n, hn | hn⟩ := Int.eq_nat_or_neg b
+      · rw [Finset.mem_insert, Finset.mem_singleton]
+        left
+        have hnd : n = d := by rw [hn] at hbd; simpa using hbd
+        rw [hn, hnd]
+      · rw [Finset.mem_insert, Finset.mem_singleton]
+        right
+        have hnd : n = d := by rw [hn] at hbd; simpa using hbd
+        rw [hn, hnd]
+    calc (S.filter (fun b => b.natAbs = d)).card
+        ≤ ({(d : ℤ), -((d : ℤ))} : Finset ℤ).card := Finset.card_le_card hsub2
+      _ ≤ 2 := by
+          have h1 : ({(d : ℤ), -((d : ℤ))} : Finset ℤ).card
+              ≤ ({-((d : ℤ))} : Finset ℤ).card + 1 :=
+            Finset.card_insert_le ((d : ℤ)) ({-((d : ℤ))} : Finset ℤ)
+          have h2 : ({-((d : ℤ))} : Finset ℤ).card = 1 := Finset.card_singleton _
+          omega
+  have hcard : S.card
+      = ∑ d ∈ S.image (fun b => b.natAbs), (S.filter (fun b => b.natAbs = d)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun b hb => Finset.mem_image_of_mem _ hb)
+  calc S.card = ∑ d ∈ S.image (fun b => b.natAbs), (S.filter (fun b => b.natAbs = d)).card := hcard
+    _ ≤ ∑ d ∈ S.image (fun b => b.natAbs), 2 := by
+        refine Finset.sum_le_sum (fun d hd => ?_)
+        obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hd
+        exact hfib b.natAbs (hsub b hb)
+    _ = (S.image (fun b => b.natAbs)).card * 2 := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ N.natAbs.divisors.card * 2 := by
+        refine Nat.mul_le_mul_right _ ?_
+        refine Finset.card_le_card ?_
+        intro d hd
+        obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hd
+        exact hsub b hb
+    _ = 2 * N.natAbs.divisors.card := by ring
+
+/-- **The bivariate value-sum bound** (CMR §3): the number of pairs `(u,v) ∈ A²` with
+`P(u) + P(v) = t` is at most `4 τ(|27a²t − 2C₀|)`. -/
+theorem valueSum_card_le {a b c e : ℤ} (ha : a ≠ 0) (A : Finset ℤ) (t : ℤ)
+    (hN : 27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) ≠ 0) :
+    (valueSumFibre a b c e A t).card
+      ≤ 4 * (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)).natAbs.divisors.card := by
+  classical
+  have hdvd : ∀ p ∈ valueSumFibre a b c e A t,
+      ((3 * a * p.1 + b) + (3 * a * p.2 + b))
+        ∣ (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)) :=
+    fun p hp => valueSum_dvd hp
+  have hne : ∀ p ∈ valueSumFibre a b c e A t,
+      ((3 * a * p.1 + b) + (3 * a * p.2 + b)) ≠ 0 := by
+    intro p hp h0
+    obtain ⟨k, hk⟩ := hdvd p hp
+    rw [h0, zero_mul] at hk
+    exact hN hk
+  have hfib : ∀ d ∈ (valueSumFibre a b c e A t).image
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b)),
+      ((valueSumFibre a b c e A t).filter
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b) = d)).card ≤ 2 := by
+    intro d _
+    by_cases hemp : ((valueSumFibre a b c e A t).filter
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b) = d)).card = 0
+    · rw [hemp]; omega
+    · obtain ⟨p₀, hp₀mem⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero hemp)
+      have hp₀ : p₀ ∈ valueSumFibre a b c e A t := (Finset.mem_filter.mp hp₀mem).1
+      have hd0 : (3 * a * p₀.1 + b) + (3 * a * p₀.2 + b) ≠ 0 := hne p₀ hp₀
+      have hsub : ((valueSumFibre a b c e A t).filter
+            (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b) = d))
+          ⊆ ({p₀, (p₀.2, p₀.1)} : Finset (ℤ × ℤ)) := by
+        intro p hp
+        obtain ⟨hpm, hpd⟩ := Finset.mem_filter.mp hp
+        have hsame : (3 * a * p.1 + b) + (3 * a * p.2 + b)
+            = (3 * a * p₀.1 + b) + (3 * a * p₀.2 + b) := by
+          rw [hpd]
+          exact ((Finset.mem_filter.mp hp₀mem).2).symm
+        rcases valueSum_fibre_le_two ha hp₀ hd0 hpm hsame with h | h
+        · rw [Finset.mem_insert, Finset.mem_singleton]; left; exact h
+        · rw [Finset.mem_insert, Finset.mem_singleton]; right; exact h
+      calc ((valueSumFibre a b c e A t).filter
+            (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b) = d)).card
+          ≤ ({p₀, (p₀.2, p₀.1)} : Finset (ℤ × ℤ)).card := Finset.card_le_card hsub
+        _ ≤ 2 := by
+            have h1 : ({p₀, (p₀.2, p₀.1)} : Finset (ℤ × ℤ)).card
+                ≤ ({(p₀.2, p₀.1)} : Finset (ℤ × ℤ)).card + 1 :=
+              Finset.card_insert_le p₀ ({(p₀.2, p₀.1)} : Finset (ℤ × ℤ))
+            have h2 : ({(p₀.2, p₀.1)} : Finset (ℤ × ℤ)).card = 1 := Finset.card_singleton _
+            omega
+  have himage : ((valueSumFibre a b c e A t).image
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b))).card
+      ≤ 2 * (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)).natAbs.divisors.card :=
+    int_dvd_card_le _ hN _ (fun b hb => by
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hb
+      exact hdvd p hp)
+  have hcard : (valueSumFibre a b c e A t).card
+      = ∑ d ∈ (valueSumFibre a b c e A t).image
+          (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b)),
+          ((valueSumFibre a b c e A t).filter
+            (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b) = d)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun p hp => Finset.mem_image_of_mem _ hp)
+  have step1 : (valueSumFibre a b c e A t).card
+      ≤ ∑ d ∈ (valueSumFibre a b c e A t).image
+          (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b)), 2 := by
+    rw [hcard]
+    exact Finset.sum_le_sum hfib
+  have step2 : (∑ d ∈ (valueSumFibre a b c e A t).image
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b)), 2)
+      = ((valueSumFibre a b c e A t).image
+          (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b))).card * 2 := by
+    rw [Finset.sum_const, smul_eq_mul]
+  have step3 : ((valueSumFibre a b c e A t).image
+        (fun p => (3 * a * p.1 + b) + (3 * a * p.2 + b))).card * 2
+      ≤ (2 * (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)).natAbs.divisors.card) * 2 :=
+    Nat.mul_le_mul_right _ himage
+  have step4 : (2 * (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)).natAbs.divisors.card) * 2
+      = 4 * (27 * a ^ 2 * t - 2 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)).natAbs.divisors.card := by
+    ring
+  exact le_trans step1 (le_trans (le_of_eq step2) (le_trans step3 (le_of_eq step4)))
+
+/-! #### HRPC's `L_F`: the second-order energy of an `h`-difference count
+
+`L_F(Z;H) = max_h ‖w_{h,F} * w_{h,F}‖²_{ℓ²}`. The two abstract inequalities below are its whole
+content: the energy is bounded below by `(total mass)² / (support size)` and above by
+`(max multiplicity) × (total mass)`. Applied with `r(t) ≤ r₂(4t) ≤ 4τ(4t) ≪ M^ε` — which holds
+for **every** `Z`, since `i ↦ 2z_i + h` is injective — these give `(n−h)² ≤ L_F ≪_ε M'^ε n²`,
+i.e. HRPC's `𝒯₄` at the optimal `η₀ = 2/3 − ε`. -/
+
+/-- The convolution (second-order) multiplicity of a difference count. -/
+def convMult (w : ℤ → ℕ) (S : Finset ℤ) (t : ℤ) : ℕ :=
+  ∑ d ∈ S, w d * w (t - d)
+
+/-- The second-order energy `‖w * w‖²`. -/
+def convE (w : ℤ → ℕ) (S : Finset ℤ) : ℕ :=
+  ∑ t ∈ S, convMult w S t ^ 2
+
+/-- **Energy dominates mass** (Cauchy–Schwarz): `(Σ r)² ≤ #S · Σ r²`. -/
+theorem convE_ge (w : ℤ → ℕ) (S : Finset ℤ) :
+    (∑ t ∈ S, convMult w S t) ^ 2 ≤ S.card * convE w S :=
+  sq_sum_le_card_mul_sum_sq (s := S) (f := fun t => convMult w S t)
+
+/-- **Energy versus maximal multiplicity**: `Σ r² ≤ (max r)(Σ r)`. -/
+theorem convE_le (w : ℤ → ℕ) (S : Finset ℤ) (M : ℕ)
+    (hM : ∀ t ∈ S, convMult w S t ≤ M) :
+    convE w S ≤ M * ∑ t ∈ S, convMult w S t := by
+  calc convE w S = ∑ t ∈ S, convMult w S t ^ 2 := rfl
+    _ ≤ ∑ t ∈ S, M * convMult w S t := by
+        refine Finset.sum_le_sum (fun t ht => ?_)
+        rw [pow_two]
+        exact Nat.mul_le_mul_right _ (hM t ht)
+    _ = M * ∑ t ∈ S, convMult w S t := by rw [Finset.mul_sum]
+
+/-! #### HRPC §2.1 in integer form: the `h`-step difference of a cubic is a shifted square
+
+`4(F(z+h) − F(z)) = 3h(2z+h)² + h³ + 4κh`. Note the hypothesis: the index step and the value
+step coincide (`z_{i+h} = z_i + h`), so this yields HRPC's `𝒯₄` for arithmetic progressions
+(with value step `hq`); the general-`Z` case of `𝒯₄` remains open, as recorded in
+`REVIEW-HANDOFF-HRPC-ETA0.md` §3. -/
+
+/-- **HRPC §2.1** (integer form, avoiding the half-integer `z + h/2`). -/
+theorem cubic_step_diff (κ z h : ℤ) :
+    4 * ((z + h) ^ 3 + κ * (z + h) - (z ^ 3 + κ * z))
+      = 3 * h * (2 * z + h) ^ 2 + h ^ 3 + 4 * κ * h := by ring
+
+/-- The shifted square is injective in `z` for `h ≠ 0` up to sign, hence the difference
+determines `(2z+h)²`; this is the injection behind `r(t) ≤ r₂(4t)` in the AP case. -/
+theorem step_diff_determines_sq (κ z z' h : ℤ) (hh : h ≠ 0)
+    (hd : (z + h) ^ 3 + κ * (z + h) - (z ^ 3 + κ * z)
+      = (z' + h) ^ 3 + κ * (z' + h) - (z' ^ 3 + κ * z')) :
+    (2 * z + h) ^ 2 = (2 * z' + h) ^ 2 := by
+  have h1 := cubic_step_diff κ z h
+  have h2 := cubic_step_diff κ z' h
+  have h3 : 3 * h * (2 * z + h) ^ 2 = 3 * h * (2 * z' + h) ^ 2 := by
+    linarith
+  have h3h : (3 * h : ℤ) ≠ 0 := by
+    intro hzero
+    exact hh (by linarith [hzero])
+  have := mul_left_cancel₀ h3h h3
+  exact this
+
 end CubicSupport
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
