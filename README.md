@@ -286,3 +286,30 @@ sum vanishes the fibre is empty by construction, and otherwise `diff_count_le` g
 Status of the six violation rows: `F4` complete, `F5` witness count complete, `F2`/`F3`/`F6`
 still to be assembled from their already-verified inputs (`cubic_same_sum_identity`, `r₂ ≤ 4τ`,
 `E2_eq_sum_r2`).
+
+## Update 2026-12-04 (later still) — the `F2` and `F3` collision identities
+
+Two more rows of the `D8` table now have their counting skeleton machine-checked:
+
+| Declaration | Statement |
+|---|---|
+| `addPair`, `addSumImage` | CMR's `c_A(l)`, and the set of attained pair sums |
+| **`pair_sum_energy_eq`** | **`#{(x₁,x₂,y₁,y₂) ∈ A⁴ : x₁+x₂ = y₁+y₂} = Σ_l c_A(l)²`** |
+| `sqPair`, `sqSumImage` | the two-square pair count and its attained values |
+| **`sq_pair_energy_eq`** | **`#{(x₁,x₂,y₁,y₂) ∈ A⁴ : x₁²+x₂² = y₁²+y₂²} = Σ_m c^{(2)}_A(m)²`** |
+
+Both are the `Σ_l c_A(l)c'_A(−l)` of CMR's table with the two factors coinciding, and both follow
+the same `Finset.card_eq_sum_card_fiberwise` pattern as `E2_eq_sum_r2`.
+
+**What remains for `F2`/`F3`.** For `F2`, `Σ_l c_A(l)² ≤ (max_l c_A(l))·Σ_l c_A(l) = (max)·N²`,
+and `max_l c_A(l) ≤ N`, so the collision count is at most `N³` — already better than the `N⁴` of
+the table. For `F3`, the same argument with the *trivial* two-square bound
+`c^{(2)}_A(m) ≤ 2(2√m+1) ≪ M` gives `≪ M·N² = N⁴` at the critical scale `M ≍ N²`, which is
+exactly the table's entry — no divisor bound on two-square representations is needed. Only the
+cardinality bound `#(A.filter (fun a => a^2 ≤ m)) ≤ 2√m+1` remains to be written down.
+
+A note on method: the two identities went through on the first attempt once written in exactly
+the shape of the existing `E2_eq_sum_r2` (same `card_eq_sum_card_fiberwise` invocation, same
+nested-pair destructuring `⟨⟨⟨⟨h1,h2⟩,⟨h3,h4⟩⟩,h5⟩,h6⟩`, `omega` for the side conditions). The
+earlier failed attempt had tried `ext q; simp` followed by `linarith`, which loses to `Int`'s
+case-split definition of addition.

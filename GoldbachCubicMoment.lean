@@ -6076,6 +6076,98 @@ theorem f5_witness_count (a3 a2 a1 a0 : ℤ) (ha3 : a3 ≠ 0) (A : Finset ℤ) (
         rw [Finset.sum_const, smul_eq_mul]
     _ ≤ A.card ^ 2 * D := Nat.mul_le_mul_right _ himage
 
+/-- The number of pairs of `A` with a prescribed sum (CMR's `c_A(l)`). -/
+def addPair (A : Finset ℤ) (l : ℤ) : ℕ :=
+  ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = l)).card
+
+/-- The sums attained by pairs of `A`. -/
+def addSumImage (A : Finset ℤ) : Finset ℤ :=
+  (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 + p.2)
+
+/-- **The `F2` additive energy**: the quadruples `(x₁,x₂,y₁,y₂)` with `x₁ + x₂ = y₁ + y₂`
+number `Σ_l c_A(l)²` — CMR's `Σ_l c_A(l) c'_A(−l)` with the two pair counts coinciding. -/
+theorem pair_sum_energy_eq (A : Finset ℤ) :
+    (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+        q.1.1 + q.1.2 = q.2.1 + q.2.2)).card
+      = ∑ l ∈ addSumImage A, (addPair A l) ^ 2 := by
+  unfold addPair addSumImage
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+      q.1.1 + q.1.2 = q.2.1 + q.2.2))
+    (f := fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 + q.1.2)
+    (t := (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 + p.2))
+    (fun q hq => Finset.mem_image_of_mem _
+      (Finset.mem_product.mp (Finset.mem_filter.mp hq).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun t ht => ?_)
+  have hfib : ((((A ×ˢ A) ×ˢ (A ×ˢ A)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 + q.1.2 = q.2.1 + q.2.2)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 + q.1.2 = t))
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t)) := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_product]
+    constructor
+    · intro h
+      obtain ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, h5⟩, h6⟩ := h
+      exact ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, by omega⟩⟩
+    · intro h
+      obtain ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, h7⟩⟩ := h
+      exact ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, by omega⟩, h6⟩
+  rw [hfib, show (((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t))).card
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t)).card
+        * ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 + p.2 = t)).card
+      from Finset.card_product _ _]
+  ring
+
+/-- The number of pairs of `A` with a prescribed two-square sum. -/
+def sqPair (A : Finset ℤ) (m : ℤ) : ℕ :=
+  ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = m)).card
+
+/-- The two-square sums attained by pairs of `A`. -/
+def sqSumImage (A : Finset ℤ) : Finset ℤ :=
+  (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2)
+
+/-- **The `F3` two-square energy**: the quadruples `(x₁,x₂,y₁,y₂)` with
+`x₁² + x₂² = y₁² + y₂²` number `Σ_m c^{(2)}_A(m)²`. Together with a two-square
+representation bound `c^{(2)}_A(m) ≪ M^η` this gives CMR's `N⁴` (indeed `M^η N²`) for the
+`F3` row. -/
+theorem sq_pair_energy_eq (A : Finset ℤ) :
+    (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+        q.1.1 ^ 2 + q.1.2 ^ 2 = q.2.1 ^ 2 + q.2.2 ^ 2)).card
+      = ∑ m ∈ sqSumImage A, (sqPair A m) ^ 2 := by
+  unfold sqPair sqSumImage
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+      q.1.1 ^ 2 + q.1.2 ^ 2 = q.2.1 ^ 2 + q.2.2 ^ 2))
+    (f := fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 2 + q.1.2 ^ 2)
+    (t := (A ×ˢ A).image (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2))
+    (fun q hq => Finset.mem_image_of_mem _
+      (Finset.mem_product.mp (Finset.mem_filter.mp hq).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun t ht => ?_)
+  have hfib : ((((A ×ˢ A) ×ˢ (A ×ˢ A)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 2 + q.1.2 ^ 2 = q.2.1 ^ 2 + q.2.2 ^ 2)).filter
+      (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1.1 ^ 2 + q.1.2 ^ 2 = t))
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t)) := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_product]
+    constructor
+    · intro h
+      obtain ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, h5⟩, h6⟩ := h
+      exact ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, by omega⟩⟩
+    · intro h
+      obtain ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, h7⟩⟩ := h
+      exact ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, by omega⟩, h6⟩
+  rw [hfib, show (((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t))).card
+      = ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t)).card
+        * ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t)).card
+      from Finset.card_product _ _]
+  ring
+
 end RectangleRigidity
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
