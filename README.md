@@ -313,3 +313,83 @@ the shape of the existing `E2_eq_sum_r2` (same `card_eq_sum_card_fiberwise` invo
 nested-pair destructuring `⟨⟨⟨⟨h1,h2⟩,⟨h3,h4⟩⟩,h5⟩,h6⟩`, `omega` for the side conditions). The
 earlier failed attempt had tried `ext q; simp` followed by `linarith`, which loses to `Int`'s
 case-split definition of addition.
+
+## Update 2026-12-04 (night) — the `F4` row is discharged as `N5Bound`
+
+The `D8` reduction needs six violation bounds, each of the form
+`#viol_i ≤ C(ε) M^ε N⁵`. **The `F4` row is now a theorem at exactly that interface:**
+
+```lean
+theorem violF4_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF4 A P)
+```
+
+with `C = 105 · 8 · C_τ³ · K^ε + 405`, `K = 2(3|a| + |b|)` and `C_τ` from `tau_le_rpow (ε/9)`.
+`#print axioms` reports `[propext, choice, Quot.sound]` — no `sorryAx`. This is the first of the
+six rows to be discharged.
+
+### The mathematical content: split the keys, do not strengthen the fibre bound
+
+The naive shape `#violF4 ≤ 5 N⁵ F` is **false as a route**: on degenerate keys (`C = 0`) a fibre
+can have `N` elements, so a single fibre bound `F` cannot give `M^ε`. The correct split is
+
+| slice | keys | fibre per key | contribution |
+|---|---|---|---|
+| non-degenerate | `N⁵` | `≤ 5F` | `5N⁵F` |
+| degenerate | `≤ 20N⁴` | `≤ 5(F + 3N)` | `100N⁴F + 300N⁵` |
+
+(`violF4_card_le_split`). Two independent bounds feed the two slices: `hF` for the non-degenerate
+keys and `tripleFibre_card_le_degenerate ≤ 3|A|` for the degenerate ones, whose count is
+`degenKeySet_card_le` / `degenKeys_card_le`.
+
+### Two reusable lessons from this row
+
+* **Constants by the product route.** Expanding the fibre coefficient into an explicit constant
+  makes `ring` exceed its heartbeat budget; instead prove `C = ∏_{i<j}(U_i+U_j)` first
+  (`violF4Coeff_eq_prod`), so `|C| ≤ (2(3|a|M+|b|))³` is three terms and `ring` is immediate.
+* **`⌈·⌉` needs both directions.** `C₁M^ε ≤ F` (`Nat.le_ceil`) is what proves the inner
+  `card ≤ F`; `F ≤ C₁M^ε + 1` (`Nat.ceil_lt_add_one`) is what closes the outer estimate. With
+  only the second, the inner bound has the inequality facing the wrong way.
+
+## What proving all six rows would — and would not — give
+
+This is the single most important thing to get right about this repository.
+
+The six bounds give `E₄ ≤ |𝒱| + C M^ε N⁵` (`collision_card_le_viSet_add`). Together with
+`𝒱 ⊆ E₄` (`viSet_subset_collision`) this reads
+
+```
+|𝒱|  ≤  E₄  ≤  |𝒱| + O(M^ε N⁵),      i.e.   E₄ − |𝒱| = O(M^ε N⁵),
+```
+
+a **structural** statement that `𝒱` is almost all of `E₄`. It is *not* an upper bound for `|𝒱|`:
+the six rows constrain the *complement* of `𝒱`, and are satisfied trivially if every collision
+happens to satisfy `F0`–`F6`.
+
+Hence proving all six yields exactly the **equivalence** (both directions are in this module)
+
+```
+|𝒱_P(A;M)| ≪_ε M^ε N⁵     ⟺     E₄ ≪_ε M^ε N⁵ ,
+```
+
+and **not** `D8` itself. The remaining input `E₄ ≪ M^ε N⁵` is the eighth moment: stronger than
+Hughes–Wooley's `M^{1+ε}N⁴ = N⁶` by a full factor of `N` at `M ≍ N²`, and explicitly open
+according to the `CubicMomentResearch` release of 2026-12-02 and the `#6911` progress report.
+
+The value of the six rows is therefore to leave the reduction with **exactly one** open input and
+nothing else, so that the gap is precisely the eighth-moment problem itself.
+
+### Row-by-row status
+
+| row | status |
+|---|---|
+| `F4` | ✅ `violF4_N5Bound` |
+| `F1` same-side | ✅; cross-side reduces to `E₃³ ≪ M^ε N⁴` — a genuine analytic gap |
+| `F2`, `F3` | collision identities proved (`pair_sum_energy_eq`, `sq_pair_energy_eq`); assembly to `violF23` open |
+| `F5` | witness count proved (`f5_witness_count`); full row open (route: fix `y_j`, then a triple fibre) |
+| `F6` | open — and structurally different from CMR's `F6`; route: fix `x`, then `y_k = ℓ − 2y_j` and a two-variable value-sum fibre |
+
+**Caveat, recorded deliberately.** The frozen statement's `F5`/`F6` are *linear* constraints
+(`Σx − x_i ≠ 2y_j + y_k`), whereas the CMR conditions of the same name are *cubic-value* ones
+(`P(x_i)+P(x_j) ≠ P(y_k)+P(y_l)`). The two families are incomparable, so CMR's `E₂²` argument
+and CMR §4 eq (4) cannot be transplanted; the frozen rows have their own `O(M^η N⁵)` routes.
