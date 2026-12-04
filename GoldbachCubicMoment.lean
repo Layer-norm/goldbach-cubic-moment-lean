@@ -5898,6 +5898,184 @@ theorem violF4_card_le (A : Finset ℕ) (P : Polynomial ℤ) (F : ℕ)
     _ ≤ (A.card ^ 4 * A.card) * (5 * F) := Nat.mul_le_mul_right _ himage
     _ = 5 * A.card ^ 5 * F := by ring
 
+/-- `natDegree = 3` forces the leading coefficient to be nonzero. -/
+theorem coeff_three_ne_zero {P : Polynomial ℤ} (hdeg : P.natDegree = 3) : P.coeff 3 ≠ 0 := by
+  intro h
+  have hle : P.natDegree <= 2 := by
+    refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr ?_
+    intro n hn
+    rcases Nat.lt_or_ge 3 n with h3 | h3
+    · exact Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
+    · have hn3 : n = 3 := by omega
+      rw [hn3]; exact h
+  omega
+
+/-- **The `F4` triple fibre** (CMR §4): for a cubic `P`, the triples of `A` with prescribed
+ordinary and `P`-value sum number at most `(2τ(|C|))³`, where `C` is the integer attached to the
+affine-normalised sixth moment by `3C = (3aT+3b)³ − ΣU³`. -/
+theorem tripleFibre_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (T S C : ℤ) (hCn : C ≠ 0)
+    (h3C : 3 * C = (3 * P.coeff 3 * T + 3 * P.coeff 2) ^ 3
+        - (27 * (P.coeff 3) ^ 2 * S
+            - (9 * P.coeff 3 * P.coeff 1 - 3 * (P.coeff 2) ^ 2)
+              * (3 * P.coeff 3 * T + 3 * P.coeff 2)
+            - 3 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+              - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1))) :
+    (tripleFibre A P T S).card ≤ (2 * C.natAbs.divisors.card) ^ 3 := by
+  classical
+  set a := P.coeff 3 with ha_def
+  set b := P.coeff 2 with hb_def
+  set c := P.coeff 1 with hc_def
+  set e := P.coeff 0 with he_def
+  have ha : a ≠ 0 := by
+    rw [ha_def]; exact coeff_three_ne_zero hdeg
+  set A' : Finset ℤ := A.image (fun n : ℕ => 3 * a * (n : ℤ) + b) with hA'
+  set T' : ℤ := 3 * a * T + 3 * b with hT'
+  set S' : ℤ := 27 * a ^ 2 * S - (9 * a * c - 3 * b ^ 2) * T'
+    - 3 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) with hS'
+  -- injectivity of `u ↦ (3a u_i + b)`
+  have hinj : ∀ u ∈ tripleFibre A P T S, ∀ u' ∈ tripleFibre A P T S,
+      (fun i => 3 * a * (u i : ℤ) + b) = (fun i => 3 * a * (u' i : ℤ) + b) → u = u' := by
+    intro u _ u' _ heq
+    have h3a : (3 * a : ℤ) ≠ 0 := by
+      intro h; exact ha (by linarith [h])
+    funext i
+    have hi := congrFun heq i
+    have h0 : 3 * a * ((u i : ℤ) - (u' i : ℤ)) = 0 := by linarith
+    rcases mul_eq_zero.mp h0 with h | h
+    · exact absurd h h3a
+    · have : (u i : ℤ) = (u' i : ℤ) := sub_eq_zero.mp h
+      exact_mod_cast this
+  -- the image lands in the sixth-moment set
+  have hmem : ∀ u ∈ tripleFibre A P T S,
+      (fun i => 3 * a * (u i : ℤ) + b)
+        ∈ (Fintype.piFinset (fun _ : Fin 3 => A')).filter
+            (fun U : Fin 3 → ℤ => (U 0 + U 1 + U 2) = T'
+              ∧ (U 0 ^ 3 + U 1 ^ 3 + U 2 ^ 3) = S') := by
+    intro u hu
+    obtain ⟨-, huT, huS⟩ := Finset.mem_filter.mp hu
+    have huA : ∀ i : Fin 3, u i ∈ A :=
+      fun i => Fintype.mem_piFinset.mp (Finset.mem_filter.mp hu).1 i
+    have hPeval : ∀ i : Fin 3, Polynomial.eval ((u i : ℤ)) P
+        = a * (u i : ℤ) ^ 3 + b * (u i : ℤ) ^ 2 + c * (u i : ℤ) + e := by
+      intro i
+      have := cubic_eval_eq P hdeg ((u i : ℤ))
+      rw [ha_def, hb_def, hc_def, he_def]
+      exact this
+    have hsumP : (∑ i : Fin 3, (a * (u i : ℤ) ^ 3 + b * (u i : ℤ) ^ 2
+        + c * (u i : ℤ) + e)) = S := by
+      rw [← huS]
+      exact Finset.sum_congr rfl (fun i _ => (hPeval i).symm)
+    have haff := triple_cubic_affine a b c e (fun i => (u i : ℤ))
+    rw [hsumP] at haff
+    have hUsum' : (∑ i : Fin 3, (3 * a * (u i : ℤ) + b)) = T' := by
+      rw [hT', Finset.sum_add_distrib, ← Finset.mul_sum, huT]
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
+      ring
+    have hUsum : ((3 * a * (u 0 : ℤ) + b) + (3 * a * (u 1 : ℤ) + b)
+        + (3 * a * (u 2 : ℤ) + b)) = T' := by
+      rw [← Fin.sum_univ_three (f := fun j : Fin 3 => 3 * a * (u j : ℤ) + b)]
+      exact hUsum'
+    have hUcube' : (∑ i : Fin 3, (3 * a * (u i : ℤ) + b) ^ 3) = S' := by
+      rw [hS', ← hUsum']
+      linarith [haff]
+    have hUcube : ((3 * a * (u 0 : ℤ) + b) ^ 3 + (3 * a * (u 1 : ℤ) + b) ^ 3
+        + (3 * a * (u 2 : ℤ) + b) ^ 3) = S' := by
+      rw [← Fin.sum_univ_three (f := fun j : Fin 3 => (3 * a * (u j : ℤ) + b) ^ 3)]
+      exact hUcube'
+    exact Finset.mem_filter.mpr
+      ⟨Fintype.mem_piFinset.mpr (fun i => Finset.mem_image.mpr
+        ⟨u i, huA i, by ring⟩), hUsum, hUcube⟩
+  calc (tripleFibre A P T S).card
+      ≤ ((Fintype.piFinset (fun _ : Fin 3 => A')).filter
+            (fun U : Fin 3 → ℤ => (U 0 + U 1 + U 2) = T'
+              ∧ (U 0 ^ 3 + U 1 ^ 3 + U 2 ^ 3) = S')).card :=
+        Finset.card_le_card_of_injOn _ hmem hinj
+    _ ≤ (2 * C.natAbs.divisors.card) ^ 3 := by
+        refine triple_sixth_moment_le A' T' S' C hCn ?_
+        rw [h3C]
+
+/-! #### The `F5` row: the witness-triple count (CMR `01_D8_*` §4)
+
+CMR fixes `x₁, x₂`, puts `h = P(x₁) + P(x₂)`, and observes that for `h ≠ 0` the pairs
+`(t, x₃)` with `P(t) − P(x₃) = h` are controlled by the nonzero-difference bound
+(`diff_count_le`): at most `4τ(|h|) ≪ M^η`. Hence the witness quadruples number `≪ N² · M^η`,
+the `O(M^η N²)` of the table. -/
+
+/-- The value of a cubic given by its coefficients. -/
+def valf (a3 a2 a1 a0 z : ℤ) : ℤ := a3 * z ^ 3 + a2 * z ^ 2 + a1 * z + a0
+
+/-- The `F5` witness set: quadruples `(x₁,x₂,t,x₃)` with `P(t) − P(x₃) = P(x₁) + P(x₂) ≠ 0`. -/
+def f5Set (a3 a2 a1 a0 : ℤ) (A : Finset ℤ) : Finset ((ℤ × ℤ) × (ℤ × ℤ)) :=
+  ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun q : (ℤ × ℤ) × (ℤ × ℤ) =>
+    valf a3 a2 a1 a0 q.2.1 - valf a3 a2 a1 a0 q.2.2
+        = valf a3 a2 a1 a0 q.1.1 + valf a3 a2 a1 a0 q.1.2
+      ∧ (valf a3 a2 a1 a0 q.1.1 + valf a3 a2 a1 a0 q.1.2) ≠ 0)
+
+/-- **The `F5` witness count**: `≪ N² · D`. -/
+theorem f5_witness_count (a3 a2 a1 a0 : ℤ) (ha3 : a3 ≠ 0) (A : Finset ℤ) (D : ℕ)
+    (hD : ∀ h : ℤ, h ≠ 0 → 4 * h.natAbs.divisors.card ≤ D) :
+    (f5Set a3 a2 a1 a0 A).card ≤ A.card ^ 2 * D := by
+  classical
+  have hfib : ∀ k ∈ (f5Set a3 a2 a1 a0 A).image (fun q => q.1),
+      ((f5Set a3 a2 a1 a0 A).filter (fun q => q.1 = k)).card ≤ D := by
+    intro k _
+    set T := (f5Set a3 a2 a1 a0 A).filter (fun q => q.1 = k) with hT
+    by_cases hzero : valf a3 a2 a1 a0 k.1 + valf a3 a2 a1 a0 k.2 = 0
+    · have hemp : T = ∅ := by
+        refine Finset.eq_empty_iff_forall_notMem.mpr ?_
+        intro q hq
+        obtain ⟨hqS, hqk⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, -, hqne⟩ := Finset.mem_filter.mp hqS
+        rw [hqk] at hqne
+        exact hqne hzero
+      rw [hemp]
+      exact Nat.zero_le _
+    · have hsub : T.image (fun q => q.2) ⊆ (A.product A).filter (fun p : ℤ × ℤ =>
+          valf a3 a2 a1 a0 p.1 - valf a3 a2 a1 a0 p.2
+            = valf a3 a2 a1 a0 k.1 + valf a3 a2 a1 a0 k.2) := by
+        intro pp hp
+        obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hp
+        obtain ⟨hqS, hqk⟩ := Finset.mem_filter.mp hq
+        obtain ⟨hqbox, hqeq, -⟩ := Finset.mem_filter.mp hqS
+        obtain ⟨-, hq2⟩ := Finset.mem_product.mp hqbox
+        obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hq2
+        refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hp1, hp2⟩, ?_⟩
+        rw [hqk] at hqeq
+        exact hqeq
+      have hinj : ∀ q ∈ T, ∀ q' ∈ T, q.2 = q'.2 → q = q' := by
+        intro q hq q' hq' heq
+        obtain ⟨-, hqk⟩ := Finset.mem_filter.mp hq
+        obtain ⟨-, hq'k⟩ := Finset.mem_filter.mp hq'
+        exact Prod.ext (by rw [hqk, hq'k]) heq
+      have hle : T.card ≤ (T.image (fun q => q.2)).card :=
+        Finset.card_le_card_of_injOn (fun q => q.2)
+          (fun q hq => Finset.mem_image_of_mem _ hq) hinj
+      calc T.card ≤ (T.image (fun q => q.2)).card := hle
+        _ ≤ ((A.product A).filter (fun p : ℤ × ℤ =>
+              valf a3 a2 a1 a0 p.1 - valf a3 a2 a1 a0 p.2
+                = valf a3 a2 a1 a0 k.1 + valf a3 a2 a1 a0 k.2)).card :=
+            Finset.card_le_card hsub
+        _ ≤ 4 * (valf a3 a2 a1 a0 k.1 + valf a3 a2 a1 a0 k.2).natAbs.divisors.card :=
+            CubicSupport.diff_count_le a3 a2 a1 a0 ha3 A _ hzero
+        _ ≤ D := hD _ hzero
+  have himage : ((f5Set a3 a2 a1 a0 A).image (fun q => q.1)).card ≤ A.card ^ 2 := by
+    have hsub : (f5Set a3 a2 a1 a0 A).image (fun q => q.1) ⊆ A ×ˢ A := by
+      intro k hk
+      obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+      exact (Finset.mem_product.mp (Finset.mem_filter.mp hq).1).1
+    calc ((f5Set a3 a2 a1 a0 A).image (fun q => q.1)).card ≤ (A ×ˢ A).card :=
+          Finset.card_le_card hsub
+      _ = A.card ^ 2 := by rw [Finset.card_product]; ring
+  calc (f5Set a3 a2 a1 a0 A).card
+      = ∑ k ∈ (f5Set a3 a2 a1 a0 A).image (fun q => q.1),
+          ((f5Set a3 a2 a1 a0 A).filter (fun q => q.1 = k)).card :=
+        Finset.card_eq_sum_card_fiberwise (fun q hq => Finset.mem_image_of_mem _ hq)
+    _ ≤ ∑ k ∈ (f5Set a3 a2 a1 a0 A).image (fun q => q.1), D := Finset.sum_le_sum hfib
+    _ = ((f5Set a3 a2 a1 a0 A).image (fun q => q.1)).card * D := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ A.card ^ 2 * D := Nat.mul_le_mul_right _ himage
+
 end RectangleRigidity
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine

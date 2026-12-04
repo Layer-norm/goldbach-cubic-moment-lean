@@ -267,3 +267,22 @@ and does not unfold under binders. Restate the *hypothesis* in the goal's shape 
 have h' : <the goal's syntactic form> := h   -- accepted by definitional equality
 rw [h']                                      -- now it matches
 ```
+
+## Update 2026-12-04 (later) — the `F5` witness count
+
+CMR derives the `F5` row (`N⁵`) by fixing `x₁, x₂`, putting `h = P(x₁) + P(x₂)`, and observing
+that for `h ≠ 0` the pairs `(t, x₃)` with `P(t) − P(x₃) = h` are controlled by the
+nonzero-difference bound. That step is now machine-checked:
+
+| Declaration | Statement |
+|---|---|
+| `valf` | the value of a cubic given its four coefficients |
+| `f5Set` | the witness set `{(x₁,x₂,t,x₃) ∈ A⁴ : P(t) − P(x₃) = P(x₁) + P(x₂) ≠ 0}` |
+| **`f5_witness_count`** | **`#f5Set ≤ N² · D`** for any `D` dominating `4τ(\|h\|)` on `h ≠ 0` |
+
+That is CMR's `O(M^η N²)` witness-triple count: fix the first pair (`N²` ways); when its value
+sum vanishes the fibre is empty by construction, and otherwise `diff_count_le` gives `4τ(|h|)`.
+
+Status of the six violation rows: `F4` complete, `F5` witness count complete, `F2`/`F3`/`F6`
+still to be assembled from their already-verified inputs (`cubic_same_sum_identity`, `r₂ ≤ 4τ`,
+`E2_eq_sum_r2`).
