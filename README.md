@@ -226,3 +226,44 @@ per-fibre count behind the six-difference rectangle, but the passage from that c
 Their excluded models (Round 31: `x³ mod L` spread with all sixteen strips distinct but
 `C₄^distinct = 0`; Round 32: even global injectivity of `x³ mod L²` with `r_{L²}(c) ≤ 1` gives
 `C₄^distinct ≫ S⁵`) show that any `D8` route resting only on local `p`-adic structure must fail.
+
+## Update 2026-12-04 — the `F4` row of the `D8` reduction is now a theorem
+
+CMR's `01_D8_Equivalence_and_Integer_Branches.md` §4 derives the `F4` violation bound
+(`N⁵`) from the *two-parameter sixth moment* of the curve `(u, P(u))`, via the Newton identity
+
+```
+(U₁+U₂)(U₁+U₃)(U₂+U₃) = (T³ − ΣUᵢ³)/3,        T = U₁+U₂+U₃,
+```
+
+obtained after the affine normalisation `Uᵢ = 3a·uᵢ + b`. That derivation is now machine-checked:
+
+| Declaration | Statement |
+|---|---|
+| `triple_pairwise_product` | `3(U₁+U₂)(U₁+U₃)(U₂+U₃) = T³ − ΣUᵢ³` |
+| `pairwise_sums_inj` | a triple is recovered from its three pairwise sums |
+| `triple_prod_card_le` | a finite set of triples with fixed product `C ≠ 0` has `≤ (2τ(\|C\|))³` elements |
+| **`triple_sixth_moment_le`** | **`#{(u) ∈ A³ : Σu = T, Σu³ = S} ≤ (2τ(\|C\|))³`** where `3C = T³ − S` |
+| `triple_cubic_affine` | the affine normalisation summed: fixing `Σu` and `ΣP(u)` fixes `ΣU` and `ΣU³` |
+| `violF4_fibre_structure` | for an `F4`-violating configuration, the right triple's value sum is pinned exactly and its ordinary sum up to `±2` |
+| `tripleOf`, `tripleFibre`, `boxN_card'`, `quadruple_ext` | scaffolding |
+| **`violF4_card_le`** | **`#violF4 ≤ 5 · N⁵ · F`**, `F` any bound for the triple fibre |
+
+That is exactly CMR's `N⁵`: five free coordinates, five choices for the ordinary sum, and the
+sixth-moment bound `(2τ)³ ≪ M^η` for the remaining triple.
+
+**Still open in this row**: the bridge from `tripleFibre` (a `Finset ℕ`, `ΣP`-form) to
+`triple_sixth_moment_le` (a `Finset ℤ`, `ΣU³`-form) — i.e. discharging the hypothesis `hF` of
+`violF4_card_le` by `triple_cubic_affine` plus an injective change of variables. Three concrete
+Lean issues remain there, all of the same kind (definitional equality versus syntactic form).
+
+### A reusable lesson
+
+When a hypothesis and the goal are **definitionally equal but syntactically different**
+(`tripleOf q.2 i` versus `q.2 (Fin.castSucc i)`, say), `rw [h]` fails: `rw` matches syntactically
+and does not unfold under binders. Restate the *hypothesis* in the goal's shape instead:
+
+```lean
+have h' : <the goal's syntactic form> := h   -- accepted by definitional equality
+rw [h']                                      -- now it matches
+```

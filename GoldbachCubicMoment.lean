@@ -5588,6 +5588,316 @@ theorem cubic_triple_rectangle_fiber_bound (P : Polynomial ℤ) (hdeg : P.natDeg
           (Nat.mul_le_mul (signedDivisors_card Delta) (signedDivisors_card Delta))
     _ = 24 * Delta.natAbs.divisors.card ^ 2 := by ring
 
+/-! #### The `F4` row: the two-parameter sixth moment (CMR `01_D8_*` §4)
+
+CMR's derivation of the `F4` row fixes the ordinary sum `T = U₁+U₂+U₃` and the value sum
+`Σ U_i³` of a triple (after the affine normalisation `U_i = 3a u_i + b`) and uses the Newton
+identity `3(U₁+U₂)(U₁+U₃)(U₂+U₃) = T³ − Σ U_i³`: the three pairwise sums multiply to a fixed
+integer, so each of them is a divisor of it, and the triple is recoverable from its pairwise
+sums. Hence at most `(2τ)³` triples per fibre — the "elementary proof of the sixth moment". -/
+
+/-- **The Newton identity behind `F4`**: `3(U₁+U₂)(U₁+U₃)(U₂+U₃) = T³ − Σ U_i³`. -/
+theorem triple_pairwise_product (x y z : ℤ) :
+    3 * ((x + y) * (x + z) * (y + z))
+      = (x + y + z) ^ 3 - (x ^ 3 + y ^ 3 + z ^ 3) := by ring
+
+/-- A triple is recovered from its three pairwise sums. -/
+theorem pairwise_sums_inj {x y z x' y' z' : ℤ}
+    (h1 : x + y = x' + y') (h2 : x + z = x' + z') (h3 : y + z = y' + z') :
+    x = x' ∧ y = y' ∧ z = z' := by
+  have e : 2 * x = 2 * x' := by linarith
+  have hx : x = x' := by
+    have h0 : (2 : ℤ) * (x - x') = 0 := by linarith
+    rcases mul_eq_zero.mp h0 with h | h
+    · exact absurd h (by norm_num)
+    · exact sub_eq_zero.mp h
+  refine ⟨hx, ?_, ?_⟩
+  · linarith
+  · linarith
+
+/-- A finite set of triples whose product is a fixed nonzero `C` has at most `(2τ(|C|))³`
+elements: each coordinate divides `C`. -/
+theorem triple_prod_card_le {C : ℤ} (hC : C ≠ 0) (P : Finset ((ℤ × ℤ) × ℤ))
+    (hP : ∀ p ∈ P, p.1.1 * p.1.2 * p.2 = C) :
+    P.card ≤ (2 * C.natAbs.divisors.card) ^ 3 := by
+  classical
+  set D := 2 * C.natAbs.divisors.card with hD
+  have hdvd1 : ∀ p ∈ P, p.1.1 ∣ C := by
+    intro p hp
+    exact ⟨p.1.2 * p.2, by rw [← hP p hp]; ring⟩
+  have hdvd2 : ∀ p ∈ P, p.1.2 ∣ C := by
+    intro p hp
+    exact ⟨p.1.1 * p.2, by rw [← hP p hp]; ring⟩
+  have hdvd3 : ∀ p ∈ P, p.2 ∣ C := by
+    intro p hp
+    exact ⟨p.1.1 * p.1.2, by rw [← hP p hp]; ring⟩
+  have hb1 : (P.image (fun p => p.1.1)).card ≤ D :=
+    CubicSupport.int_dvd_card_le C hC _ (fun b hb => by
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hb
+      exact hdvd1 p hp)
+  have hb2 : (P.image (fun p => p.1.2)).card ≤ D :=
+    CubicSupport.int_dvd_card_le C hC _ (fun b hb => by
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hb
+      exact hdvd2 p hp)
+  have hb3 : (P.image (fun p => p.2)).card ≤ D :=
+    CubicSupport.int_dvd_card_le C hC _ (fun b hb => by
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hb
+      exact hdvd3 p hp)
+  have hsub : P ⊆ (((P.image (fun p => p.1.1)) ×ˢ (P.image (fun p => p.1.2)))
+      ×ˢ (P.image (fun p => p.2))) := by
+    intro p hp
+    exact Finset.mem_product.mpr
+      ⟨Finset.mem_product.mpr
+        ⟨Finset.mem_image_of_mem _ hp, Finset.mem_image_of_mem _ hp⟩,
+       Finset.mem_image_of_mem _ hp⟩
+  calc P.card ≤ (((P.image (fun p => p.1.1)) ×ˢ (P.image (fun p => p.1.2)))
+        ×ˢ (P.image (fun p => p.2))).card := Finset.card_le_card hsub
+    _ = ((P.image (fun p => p.1.1)).card * (P.image (fun p => p.1.2)).card)
+          * (P.image (fun p => p.2)).card := by
+        rw [Finset.card_product, Finset.card_product]
+    _ ≤ (D * D) * D := by
+        refine Nat.mul_le_mul (Nat.mul_le_mul hb1 hb2) hb3
+    _ = (2 * C.natAbs.divisors.card) ^ 3 := by rw [hD]; ring
+
+/-- **The affine normalisation summed over a triple**: fixing `Σ P(u_i)` and `Σ u_i` fixes
+`Σ U_i` and `Σ U_i³` (`U_i = 3a u_i + b`), which is what lets `triple_sixth_moment_le` be
+applied to cubic value sums. -/
+theorem triple_cubic_affine (a b c e : ℤ) (u : Fin 3 → ℤ) :
+    27 * a ^ 2 * (∑ i, (a * (u i) ^ 3 + b * (u i) ^ 2 + c * (u i) + e))
+      = (∑ i, (3 * a * (u i) + b) ^ 3)
+        + (9 * a * c - 3 * b ^ 2) * (∑ i, (3 * a * (u i) + b))
+        + 3 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) := by
+  rw [Finset.mul_sum]
+  have hterm : ∀ i : Fin 3,
+      27 * a ^ 2 * (a * (u i) ^ 3 + b * (u i) ^ 2 + c * (u i) + e)
+        = (3 * a * (u i) + b) ^ 3
+          + (9 * a * c - 3 * b ^ 2) * (3 * a * (u i) + b)
+          + (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) :=
+    fun i => CubicSupport.cubic_affine a b c e (u i)
+  calc ∑ i : Fin 3, 27 * a ^ 2 * (a * (u i) ^ 3 + b * (u i) ^ 2 + c * (u i) + e)
+      = ∑ i : Fin 3, ((3 * a * (u i) + b) ^ 3
+          + (9 * a * c - 3 * b ^ 2) * (3 * a * (u i) + b)
+          + (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)) :=
+        Finset.sum_congr rfl (fun i _ => hterm i)
+    _ = (∑ i : Fin 3, (3 * a * (u i) + b) ^ 3)
+        + (∑ i : Fin 3, (9 * a * c - 3 * b ^ 2) * (3 * a * (u i) + b))
+        + (∑ _i : Fin 3, (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c)) := by
+        rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
+    _ = (∑ i : Fin 3, (3 * a * (u i) + b) ^ 3)
+        + (9 * a * c - 3 * b ^ 2) * (∑ i : Fin 3, (3 * a * (u i) + b))
+        + 3 * (27 * a ^ 2 * e + 2 * b ^ 3 - 9 * a * b * c) := by
+        rw [← Finset.mul_sum, Finset.sum_const, Finset.card_univ, Fintype.card_fin]
+        norm_num
+
+/-- **The `F4` sixth moment** (CMR §4): with the total sum `T` and the value sum `S` fixed,
+a triple is determined — up to `(2τ(|C|))³` possibilities — by the divisor structure of
+`C = (T³ − S)/3`. -/
+theorem triple_sixth_moment_le (A : Finset ℤ) (T S C : ℤ) (hC : C ≠ 0)
+    (h3C : 3 * C = T ^ 3 - S) :
+    ((Fintype.piFinset (fun _ : Fin 3 => A)).filter
+        (fun u : Fin 3 → ℤ => (u 0 + u 1 + u 2 = T) ∧ (u 0 ^ 3 + u 1 ^ 3 + u 2 ^ 3 = S))).card
+      ≤ (2 * C.natAbs.divisors.card) ^ 3 := by
+  classical
+  set X := (Fintype.piFinset (fun _ : Fin 3 => A)).filter
+    (fun u : Fin 3 → ℤ => (u 0 + u 1 + u 2 = T) ∧ (u 0 ^ 3 + u 1 ^ 3 + u 2 ^ 3 = S)) with hX
+  have hinj : ∀ u ∈ X, ∀ u' ∈ X,
+      ((u 0 + u 1, u 0 + u 2), u 1 + u 2) = ((u' 0 + u' 1, u' 0 + u' 2), u' 1 + u' 2) → u = u'
+    := by
+    intro u _ u' _ heq
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨⟨h1, h2⟩, h3⟩ := heq
+    obtain ⟨e0, e1, e2⟩ := pairwise_sums_inj h1 h2 h3
+    funext i
+    fin_cases i
+    · exact e0
+    · exact e1
+    · exact e2
+  have hprod : ∀ u ∈ X, (u 0 + u 1) * (u 0 + u 2) * (u 1 + u 2) = C := by
+    intro u hu
+    obtain ⟨-, hT, hS⟩ := Finset.mem_filter.mp hu
+    have h := triple_pairwise_product (u 0) (u 1) (u 2)
+    rw [hT, hS] at h
+    -- `3 * (product) = 3 * C`
+    have h3 : 3 * ((u 0 + u 1) * (u 0 + u 2) * (u 1 + u 2)) = 3 * C := by
+      rw [h, h3C]
+    have h3ne : (3 : ℤ) ≠ 0 := by norm_num
+    exact mul_left_cancel₀ h3ne h3
+  have hcard_le : X.card ≤ (X.image (fun u => ((u 0 + u 1, u 0 + u 2), u 1 + u 2))).card := by
+    refine Finset.card_le_card_of_injOn (fun u => ((u 0 + u 1, u 0 + u 2), u 1 + u 2))
+      (fun u _ => Finset.mem_image_of_mem _ ‹u ∈ X›) hinj
+  have himg : (X.image (fun u => ((u 0 + u 1, u 0 + u 2), u 1 + u 2))).card
+      ≤ (2 * C.natAbs.divisors.card) ^ 3 := by
+    refine triple_prod_card_le hC _ (fun p hp => ?_)
+    obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hp
+    exact hprod u hu
+  exact le_trans hcard_le himg
+
+/-! #### The `F4` row's fibre structure
+
+For a configuration of `violF4`, fixing the five coordinates `(x₀,x₁,x₂,x₃,y₃)` leaves the
+triple `(y₀,y₁,y₂)` subject to **two** constraints: its `P`-value sum is determined exactly
+(by `F0`), and its ordinary sum is determined up to the five possibilities allowed by `¬F4`.
+That is the `N⁵ × (triple fibre)` decomposition of CMR's `F4` row. -/
+
+/-- **`F4` fibre structure**: the triple `(y₀,y₁,y₂)` of an `F4`-violating configuration has its
+value sum pinned exactly and its ordinary sum pinned within `5` possibilities. -/
+theorem violF4_fibre_structure (A : Finset ℕ) (P : Polynomial ℤ)
+    {q : (Fin 4 → ℕ) × (Fin 4 → ℕ)} (hq : q ∈ CubicSupport.D8.violF4 A P) :
+    (∑ i : Fin 3, Polynomial.eval ((q.2 (Fin.castSucc i) : ℤ)) P)
+        = (∑ i : Fin 4, Polynomial.eval ((q.1 i : ℤ)) P)
+          - Polynomial.eval ((q.2 3 : ℤ)) P
+      ∧ ∃ δ : ℤ, |δ| ≤ 2 ∧ (∑ i : Fin 3, ((q.2 (Fin.castSucc i) : ℤ)))
+          = (∑ i : Fin 4, ((q.1 i : ℤ))) - ((q.2 3 : ℤ)) + δ := by
+  classical
+  -- `violF4 ⊆ collisionSet`, which carries `F0`; and `violF4` carries `¬ F4`
+  have hcol : q ∈ CubicSupport.D8.collisionSet A P := (Finset.mem_filter.mp hq).1
+  have hF0 : CubicSupport.D8.F0 P q := (Finset.mem_filter.mp hcol).2
+  have hnF4 : ¬ CubicSupport.D8.F4 q := (Finset.mem_filter.mp hq).2
+  unfold CubicSupport.D8.F0 CubicSupport.D8.psum at hF0
+  unfold CubicSupport.D8.F4 at hnF4
+  push_neg at hnF4
+  -- split the four-term sums into triple plus fourth coordinate
+  have hsplitP : (∑ i : Fin 4, Polynomial.eval ((q.1 i : ℤ)) P)
+      = (∑ i : Fin 3, Polynomial.eval ((q.1 (Fin.castSucc i) : ℤ)) P)
+        + Polynomial.eval ((q.1 3 : ℤ)) P := by
+    simp [Fin.sum_univ_castSucc]
+  have hsplitQ : (∑ i : Fin 4, Polynomial.eval ((q.2 i : ℤ)) P)
+      = (∑ i : Fin 3, Polynomial.eval ((q.2 (Fin.castSucc i) : ℤ)) P)
+        + Polynomial.eval ((q.2 3 : ℤ)) P := by
+    simp [Fin.sum_univ_castSucc]
+  have hsplitS : (∑ i : Fin 4, ((q.1 i : ℤ)))
+      = (∑ i : Fin 3, ((q.1 (Fin.castSucc i) : ℤ))) + ((q.1 3 : ℤ)) := by
+    simp [Fin.sum_univ_castSucc]
+  have hsplitT : (∑ i : Fin 4, ((q.2 i : ℤ)))
+      = (∑ i : Fin 3, ((q.2 (Fin.castSucc i) : ℤ))) + ((q.2 3 : ℤ)) := by
+    simp [Fin.sum_univ_castSucc]
+  constructor
+  · -- the value sum is pinned exactly
+    have := hF0
+    rw [hsplitP, hsplitQ] at this
+    linarith
+  · -- the ordinary sum is pinned within the `±2` allowed by `¬F4`
+    refine ⟨(∑ i : Fin 4, ((q.2 i : ℤ))) - (∑ i : Fin 4, ((q.1 i : ℤ))), ?_, ?_⟩
+    · have h := abs_le.mp hnF4
+      rw [abs_le]
+      constructor <;> linarith [h.1, h.2]
+    · rw [hsplitT]
+      ring
+
+/-- The first three coordinates of a quadruple. -/
+def tripleOf (v : Fin 4 → ℕ) : Fin 3 → ℕ := fun i => v (Fin.castSucc i)
+
+/-- The triple fibre: triples of `A` with prescribed ordinary sum and `P`-value sum. -/
+noncomputable def tripleFibre (A : Finset ℕ) (P : Polynomial ℤ) (T S : ℤ) :
+    Finset (Fin 3 → ℕ) :=
+  (Fintype.piFinset (fun _ : Fin 3 => A)).filter
+    (fun u => (∑ i, ((u i : ℤ))) = T ∧ (∑ i, Polynomial.eval ((u i : ℤ)) P) = S)
+
+/-- `#(A⁴) = N⁴`. -/
+theorem boxN_card' (A : Finset ℕ) : (CubicSupport.D8.boxN A).card = A.card ^ 4 := by
+  unfold CubicSupport.D8.boxN
+  rw [Fintype.card_piFinset]
+  simp [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+
+/-- A quadruple is determined by its triple and its last coordinate. -/
+theorem quadruple_ext {v v' : Fin 4 → ℕ}
+    (h1 : tripleOf v = tripleOf v') (h2 : v (Fin.last 3) = v' (Fin.last 3)) : v = v' := by
+  funext i
+  refine Fin.lastCases ?_ ?_ i
+  · exact h2
+  · intro j
+    have := congrFun h1 j
+    simpa only [tripleOf] using this
+
+/-- **The `F4` row** (CMR `01_D8_*` §4): the `F4`-violation count is at most `N⁵` times the
+maximal number of triples with a prescribed ordinary and `P`-value sum. -/
+theorem violF4_card_le (A : Finset ℕ) (P : Polynomial ℤ) (F : ℕ)
+    (hF : ∀ T S : ℤ, (tripleFibre A P T S).card ≤ F) :
+    (CubicSupport.D8.violF4 A P).card ≤ 5 * A.card ^ 5 * F := by
+  classical
+  set V := CubicSupport.D8.violF4 A P with hV
+  set g : (Fin 4 → ℕ) × (Fin 4 → ℕ) → (Fin 4 → ℕ) × ℕ :=
+    fun q => (q.1, q.2 (Fin.last 3)) with hg
+  have hfib : ∀ k ∈ V.image g, (V.filter (fun q => g q = k)).card ≤ 5 * F := by
+    intro k _
+    set T₀ : ℤ := (∑ i : Fin 4, ((k.1 i : ℤ))) - ((k.2 : ℤ)) with hT0
+    set S₀ : ℤ := (∑ i : Fin 4, Polynomial.eval ((k.1 i : ℤ)) P)
+      - Polynomial.eval ((k.2 : ℤ)) P with hS0
+    have hmem : ∀ q ∈ V.filter (fun q => g q = k),
+        tripleOf q.2 ∈ (Finset.Icc (T₀ - 2) (T₀ + 2)).biUnion
+          (fun tt => tripleFibre A P tt S₀) := by
+      intro q hq
+      obtain ⟨hqV, hqk⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hvP, δ, hδ, hvS⟩ := violF4_fibre_structure A P hqV
+      have hk1 : q.1 = k.1 := by simpa [hg] using congrArg Prod.fst hqk
+      have hk2 : q.2 (Fin.last 3) = k.2 := by simpa [hg] using congrArg Prod.snd hqk
+      -- convert the hypotheses into the goal's exact shape, by definitional equality
+      have hvS' : (∑ i : Fin 3, ((tripleOf q.2 i : ℤ)))
+          = (∑ i : Fin 4, ((q.1 i : ℤ))) - ((q.2 (Fin.last 3) : ℤ)) + δ := hvS
+      have hvP' : (∑ i : Fin 3, Polynomial.eval ((tripleOf q.2 i : ℤ)) P)
+          = (∑ i : Fin 4, Polynomial.eval ((q.1 i : ℤ)) P)
+            - Polynomial.eval ((q.2 (Fin.last 3) : ℤ)) P := hvP
+      have hsum : (∑ i : Fin 3, ((tripleOf q.2 i : ℤ))) = T₀ + δ := by
+        rw [hvS', hk1, hk2, hT0]
+      have hval : (∑ i : Fin 3, Polynomial.eval ((tripleOf q.2 i : ℤ)) P) = S₀ := by
+        rw [hvP', hk1, hk2, hS0]
+      have hqA : ∀ i : Fin 3, tripleOf q.2 i ∈ A := by
+        have hcol : q ∈ CubicSupport.D8.collisionSet A P := (Finset.mem_filter.mp hqV).1
+        obtain ⟨hqbox, -⟩ := Finset.mem_filter.mp hcol
+        intro i
+        exact Fintype.mem_piFinset.mp (Finset.mem_product.mp hqbox).2 (Fin.castSucc i)
+      refine Finset.mem_biUnion.mpr ⟨T₀ + δ, ?_, ?_⟩
+      · rw [Finset.mem_Icc]
+        constructor <;> linarith [abs_le.mp hδ]
+      · exact Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr hqA, hsum, hval⟩
+    have hinj : ∀ q ∈ V.filter (fun q => g q = k), ∀ q' ∈ V.filter (fun q => g q = k),
+        tripleOf q.2 = tripleOf q'.2 → q = q' := by
+      intro q hq q' hq' heq
+      obtain ⟨-, hqk⟩ := Finset.mem_filter.mp hq
+      obtain ⟨-, hq'k⟩ := Finset.mem_filter.mp hq'
+      have hk1 : q.1 = q'.1 := by
+        rw [show q.1 = k.1 from by simpa [hg] using congrArg Prod.fst hqk,
+          show q'.1 = k.1 from by simpa [hg] using congrArg Prod.fst hq'k]
+      have hk2 : q.2 (Fin.last 3) = q'.2 (Fin.last 3) := by
+        rw [show q.2 (Fin.last 3) = k.2 from by simpa [hg] using congrArg Prod.snd hqk,
+          show q'.2 (Fin.last 3) = k.2 from by simpa [hg] using congrArg Prod.snd hq'k]
+      exact Prod.ext hk1 (quadruple_ext heq hk2)
+    have hcard_le : (V.filter (fun q => g q = k)).card
+        ≤ ((Finset.Icc (T₀ - 2) (T₀ + 2)).biUnion (fun tt => tripleFibre A P tt S₀)).card :=
+      Finset.card_le_card_of_injOn (fun q => tripleOf q.2) hmem hinj
+    have hunion : ((Finset.Icc (T₀ - 2) (T₀ + 2)).biUnion
+        (fun tt => tripleFibre A P tt S₀)).card
+        ≤ ∑ tt ∈ Finset.Icc (T₀ - 2) (T₀ + 2), (tripleFibre A P tt S₀).card :=
+      Finset.card_biUnion_le
+    have hIcc : (Finset.Icc (T₀ - 2) (T₀ + 2)).card = 5 := by
+      rw [Int.card_Icc]
+      omega
+    calc (V.filter (fun q => g q = k)).card
+        ≤ ((Finset.Icc (T₀ - 2) (T₀ + 2)).biUnion (fun tt => tripleFibre A P tt S₀)).card :=
+          hcard_le
+      _ ≤ ∑ tt ∈ Finset.Icc (T₀ - 2) (T₀ + 2), (tripleFibre A P tt S₀).card := hunion
+      _ ≤ ∑ tt ∈ Finset.Icc (T₀ - 2) (T₀ + 2), F :=
+          Finset.sum_le_sum (fun tt _ => hF tt S₀)
+      _ = (Finset.Icc (T₀ - 2) (T₀ + 2)).card * F := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ = 5 * F := by rw [hIcc]
+  have himage : (V.image g).card ≤ A.card ^ 4 * A.card := by
+    have hsub : V.image g ⊆ CubicSupport.D8.boxN A ×ˢ A := by
+      intro k hk
+      obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+      have hcol : q ∈ CubicSupport.D8.collisionSet A P := (Finset.mem_filter.mp hq).1
+      obtain ⟨hqbox, -⟩ := Finset.mem_filter.mp hcol
+      obtain ⟨hq1, hq2⟩ := Finset.mem_product.mp hqbox
+      exact Finset.mem_product.mpr ⟨hq1, Fintype.mem_piFinset.mp hq2 (Fin.last 3)⟩
+    calc (V.image g).card ≤ (CubicSupport.D8.boxN A ×ˢ A).card := Finset.card_le_card hsub
+      _ = A.card ^ 4 * A.card := by rw [Finset.card_product, boxN_card']
+  calc V.card = ∑ k ∈ V.image g, (V.filter (fun q => g q = k)).card :=
+        Finset.card_eq_sum_card_fiberwise (fun q hq => Finset.mem_image_of_mem _ hq)
+    _ ≤ ∑ k ∈ V.image g, (5 * F) := Finset.sum_le_sum hfib
+    _ = (V.image g).card * (5 * F) := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ (A.card ^ 4 * A.card) * (5 * F) := Nat.mul_le_mul_right _ himage
+    _ = 5 * A.card ^ 5 * F := by ring
+
 end RectangleRigidity
 
 /-! ### Divisor growth `τ ≪_ε n^ε`: engine
