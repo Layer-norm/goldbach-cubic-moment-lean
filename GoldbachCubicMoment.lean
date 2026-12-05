@@ -9,7 +9,23 @@ eighth-moment claim on the Goldbach project (`goldbach.tech`), and on the `#5737
 [`CGandGameEngineLearner/goldbach-proofs`](https://github.com/CGandGameEngineLearner/goldbach-proofs).
 
 Everything here is **verified by `lake env lean` against pinned Mathlib (Lean 4.36.0), with no
-`sorry`, no `native_decide`, and only the standard axioms** (`propext`, `choice`, `Quot.sound`).
+`sorry`, no `native_decide`, and only the standard axioms** (`propext`, `choice`, `Quot.sound`) —
+checked individually with `#print axioms`.
+
+## Headline result
+
+The `D8` reduction of the `CubicMomentResearch` release needs six violation bounds of the form
+`#viol_i ≤ C(ε) M^ε N⁵`. **All six are now unconditional theorems:**
+
+```lean
+theorem D8ViolationBound_unconditional (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.D8ViolationBound P
+```
+
+with a finer companion `D8ViolationBoundFine_unconditional` that splits `F2` and `F3` into
+separate rows.
+
+**This does not prove `D8`.** See the last section.
 
 ## What is in here (by topic)
 
@@ -31,53 +47,73 @@ Everything here is **verified by `lake env lean` against pinned Mathlib (Lean 4.
   `rStar_le_tau`, `cubic_same_sum_identity`;
 * the `D8` reduction skeleton with the frozen conditions `F0`–`F6`: `viSet ⊆ collisionSet`, the
   covering `collisionSet ⊆ viSet ∪ badSet`, the split of `badSet` into the six violation
-  classes, `collision_card_le_viSet_add` (`E₄ ≤ |𝒱| + C M^ε N⁵`, the conditional form of CMR §4
-  eq (4)), and both directions of `E₄ ≪ M^ε N⁵ ⟺ |𝒱| ≪ M^ε N⁵` (modulo the six bounds);
-* the bivariate value-sum bound of CMR §3: `cubic_affine`, `cubic_value_sum_factor`,
-  `valueSum_dvd`, `valueSum_fibre_le_two`, `valueSum_card_le`
+  classes, `collision_card_le_viSet_add` (`E₄ ≤ |𝒱| + C M^ε N⁵`), and **both directions** of
+  `E₄ ≪ M^ε N⁵ ⟺ |𝒱| ≪ M^ε N⁵`;
+* the bivariate value-sum bound of CMR §3: `valueSum_card_le`
   (`#{(u,v) ∈ A² : P(u)+P(v) = t} ≤ 4τ(|27a²t − 2C₀|)`);
 * the rectangle-rigidity theorem of `#6911`, ported with attribution:
   `cubic_triple_rectangle_fiber_bound` (`≤ 24τ(Δ)²`);
-* the whole `#5737` §2 chain, closed as `sSum_cube_le_six`:
-  `(Σ_t S_t²)³ ≤ L⁶N¹²𝒬(V) + 2L³N¹⁷` (two Cauchy–Schwarz steps, no Hölder API).
+* the whole `#5737` §2 chain, closed as `sSum_cube_le_six`.
 
-### `DivisorBound.RectangleRigidity` — the `D8` violation rows
-* **`F4` row discharged**: `violF4_N5Bound`, i.e.
-  `N5Bound (fun A => violF4 A P)` — the first of the six rows to be a theorem at the interface.
-  The proof splits the keys into a non-degenerate and a degenerate part
-  (`violF4_card_le_split : violF4 ≤ 5N⁵F + 100N⁴F + 300N⁵`), using the Newton identity
-  `3(U₁+U₂)(U₁+U₃)(U₂+U₃) = T³ − ΣU³` for the two-parameter sixth moment
-  (`triple_sixth_moment_le`) and `tripleFibre_card_le_degenerate` for the degenerate keys;
-* `F5` witness count (`f5_witness_count`, CMR's `O(M^η N²)`);
-* `F2`/`F3` collision identities (`pair_sum_energy_eq`, `sq_pair_energy_eq`: pair-sum and
-  two-square collisions equal the corresponding energies `Σ c(l)²`).
+### `DivisorBound.RectangleRigidity` — the six violation rows
+Every row follows the same template: **pin one variable, then bound the remaining fibre**, with
+the degenerate branch handled separately because a fibre there can be `N` rather than `M^ε`.
 
-## What is *not* here — and why proving all six rows would still not settle `D8`
+| row | mechanism |
+|---|---|
+| `violF4` | Newton identity `3(U₁+U₂)(U₁+U₃)(U₂+U₃) = T³ − ΣU³` ⟹ two-parameter sixth moment `(2τ)³`; the coefficient is bounded by the **product form** `∏_{i<j}(U_i+U_j)`, and keys split into degenerate / non-degenerate |
+| `violF5` | fix one variable, then a triple fibre (`tripleFibre_card_le`) |
+| `violF6` | fix `x`, then `y_k = ℓ − 2y_j` is determined and the rest is a two-variable value-sum fibre |
+| `violF2` | `#violF2 ≤ 144·(N³·3N² + N⁴(9N + NF))`, i.e. `144·C₁ + 1872` |
+| `violF3` | `#violF3 ≤ 144·N⁴(18N + NF)`, i.e. `144·C₁ + 2736` |
+| `violCross` | `#violCross ≤ 16·N·E3P`, then `E3P ≤ N²·E2P` by Cauchy–Schwarz, and `E2P ≪ M^ε N²` (`E2P_le`) |
+| `violF1` | same-side rows plus the cross part, both reducing to `E2P` |
 
-1. `F1` cross-side needs `E₃³ ≪ M^ε N⁴` — a genuine analytic gap, not bookkeeping.
-2. `F5`, `F6` in the frozen statement are **linear** constraints (`Σx − x_i ≠ 2y_j + y_k`), whereas
-   the CMR conditions of the same name are **cubic-value** ones (`P(x_i)+P(x_j) ≠ P(y_k)+P(y_l)`).
-   The two are incomparable, so CMR's `E₂²` argument does not transfer; the frozen rows have their
-   own `O(M^η N⁵)` routes (fix one variable, then a value-sum or triple fibre).
-3. **The essential point.** The six violation bounds give
-   `E₄ ≤ |𝒱| + O(M^ε N⁵)`, which together with `𝒱 ⊆ E₄` yields
-   `E₄ − |𝒱| = O(M^ε N⁵)` — a *structural* statement that `𝒱` is almost all of `E₄`.  It is not
-   an upper bound for `|𝒱|`: the six rows constrain the *complement* of `𝒱`.  Proving all six
-   therefore yields exactly the **equivalence** `|𝒱| ≪ M^ε N⁵ ⟺ E₄ ≪ M^ε N⁵`, not `D8` itself.
-4. The remaining input is `E₄ ≪_ε M^ε N⁵`: the eighth moment.  It is stronger than
-   Hughes–Wooley's `M^{1+ε}N⁴ = N⁶` by a full factor of `N` at `M ≍ N²`, and the
-   `CubicMomentResearch` community release
-   (`CMR_Community_Release_20261202/01_D8_Equivalence_and_Integer_Branches.md`, 2026-12-02)
-   states that this `D8` problem **remains open**; `#6911` independently reports the same
-   ("任意无结构临界稀疏集合（N ≍ M^{1/2}）的全局固定幂次节省 κ>0 仍未解决").
-   The frozen target of the cut we worked on is exactly that statement.
+The shared divisor absorption lives in `pairFibre_tau_bound`, so the five row proofs do not
+repeat the `τ` bookkeeping.
+
+**The Cauchy–Schwarz step `E3P ≤ N²·E2P`.** Splitting a triple by its last coordinate gives
+`r₃(t) = Σ_{c∈A} r₂(t − P(c))`; Cauchy–Schwarz over the `|A|` terms gives
+`r₃(t)² ≤ N · Σ_c r₂(t − P(c))²`, and summing over `t` gives `E3P ≤ N² · E2P`. This lowers the
+`violCross` input from a *sixth* moment (the `D6`-shaped `E3P ≪ M^ε N³`) to a *fourth* moment
+(`E2P ≪ M^ε N²`), which is the size range of Hua's lemma.
+
+## What this does *not* do — and why the distinction matters
+
+The six bounds give `E₄ ≤ |𝒱| + C M^ε N⁵`; together with `𝒱 ⊆ E₄` this is
+
+```
+|𝒱|  ≤  E₄  ≤  |𝒱| + O(M^ε N⁵),      i.e.   E₄ − |𝒱| = O(M^ε N⁵),
+```
+
+a **structural** statement that `𝒱` is almost all of `E₄`. It is *not* an upper bound for `|𝒱|`:
+the six rows constrain the *complement* of `𝒱`, and hold trivially if every collision happens to
+satisfy `F0`–`F6`.
+
+So all six rows together yield exactly the **equivalence**
+
+```
+|𝒱_P(A;M)| ≪_ε M^ε N⁵     ⟺     E₄ ≪_ε M^ε N⁵ ,
+```
+
+and **not** `D8` itself. The remaining input `E₄ ≪ M^ε N⁵` is the eighth moment: stronger than
+Hughes–Wooley's `M^{1+ε}N⁴ = N⁶` by a full factor of `N` at `M ≍ N²`, and explicitly open
+according to the `CubicMomentResearch` release of 2026-12-02 and the `#6911` progress report.
+
+The value of this module is that the reduction side is now machine-checked end to end, so the gap
+is exactly one open problem.
+
+**Caveat, recorded deliberately.** The frozen statement's `F5`/`F6` are *linear* constraints
+(`Σx − x_i ≠ 2y_j + y_k`), whereas the CMR conditions of the same name are *cubic-value* ones
+(`P(x_i)+P(x_j) ≠ P(y_k)+P(y_l)`). The two families are incomparable, so CMR's `E₂²` argument
+cannot be transplanted; the frozen rows have their own `O(M^η N⁵)` routes.
 
 ## Build
 
 ```
 lake env lean GoldbachCubicMoment.lean
 ```
-with Lean `v4.36.0` and the matching Mathlib revision (roughly 30–40 s per full elaboration).
+with Lean `v4.36.0` and the matching Mathlib revision (roughly 60–90 s per full elaboration).
 -/
 
 namespace DivisorBound
@@ -7626,6 +7662,3224 @@ theorem violF4_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
       linarith [h405]
     linarith [hcast, hmid, hfin]
 
+/-! #### The `F5` row: the degenerate equation is cubic, hence at most three roots
+
+For a fixed `(i, j)` the `F5` violation pins the ordinary sum `T = Σx − x_i` of the remaining
+`y`-triple, while the collision condition pins its `P`-sum to `V − P(y_j)`. So the degenerate
+condition `violF4Coeff P T (V − P(y)) = 0` is a *cubic equation in `y`*, and costs at most three
+values of `y_j` — no separate degenerate-key count is needed (unlike the `F4` row). -/
+
+/-- The constant part of `violF4Coeff` at `S = 0`. -/
+noncomputable def f5Const (P : Polynomial ℤ) (T : ℤ) : ℤ :=
+  9 * (P.coeff 3 * T + P.coeff 2) ^ 3
+    + 3 * (3 * P.coeff 3 * P.coeff 1 - (P.coeff 2) ^ 2) * (P.coeff 3 * T + P.coeff 2)
+    + (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3 - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1)
+
+/-- The cubic whose roots are the `y` with vanishing coefficient at fixed `(T, V)`. -/
+noncomputable def f5Poly (P : Polynomial ℤ) (T V : ℤ) : Polynomial ℤ :=
+  Polynomial.C (9 * (P.coeff 3) ^ 2) * P - Polynomial.C (9 * (P.coeff 3) ^ 2 * V - f5Const P T)
+
+theorem f5Poly_eval (P : Polynomial ℤ) (T V z : ℤ) :
+    (f5Poly P T V).eval z = violF4Coeff P T (V - Polynomial.eval z P) := by
+  unfold f5Poly f5Const violF4Coeff
+  simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C]
+  ring
+
+theorem f5Poly_natDegree_le (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (T V : ℤ) :
+    (f5Poly P T V).natDegree ≤ 3 := by
+  have h1 : (Polynomial.C (9 * (P.coeff 3) ^ 2) * P).natDegree ≤ 3 := by
+    refine le_trans (Polynomial.natDegree_C_mul_le _ _) ?_
+    rw [hdeg]
+  have h2 : (Polynomial.C (9 * (P.coeff 3) ^ 2 * V - f5Const P T)).natDegree ≤ 3 := by
+    compute_degree; norm_num
+  unfold f5Poly
+  exact le_trans (Polynomial.natDegree_sub_le _ _) (by rw [max_le_iff]; exact ⟨h1, h2⟩)
+
+theorem f5Poly_ne_zero (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (T V : ℤ) :
+    f5Poly P T V ≠ 0 := by
+  intro h
+  have ha : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have h3 : (f5Poly P T V).coeff 3 = 0 := by rw [h]; simp
+  unfold f5Poly at h3
+  rw [Polynomial.coeff_sub, Polynomial.coeff_C_mul, Polynomial.coeff_C] at h3
+  simp only [show (3 : ℕ) ≠ 0 by norm_num, if_false, sub_zero] at h3
+  have h9 : 9 * (P.coeff 3) ^ 2 * P.coeff 3 = 0 := h3
+  rcases mul_eq_zero.mp h9 with h4 | h4
+  · rcases mul_eq_zero.mp h4 with h5 | h5
+    · norm_num at h5
+    · by_contra hc
+      have hpos : 0 < (P.coeff 3) ^ 2 := by positivity
+      linarith
+  · exact ha h4
+
+/-- **At most three degenerate `y`** at fixed `(T, V)`. -/
+theorem f5_degenerate_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (T V : ℤ) :
+    (A.filter (fun y : ℕ => violF4Coeff P T (V - Polynomial.eval ((y : ℤ)) P) = 0)).card ≤ 3 := by
+  classical
+  rw [card_filter_nat_eq_card_filter A
+    (fun z : ℤ => violF4Coeff P T (V - Polynomial.eval z P) = 0)]
+  have hset : (castA A).filter (fun z : ℤ => violF4Coeff P T (V - Polynomial.eval z P) = 0)
+      = (castA A).filter (fun z : ℤ => (f5Poly P T V).eval z = 0) := by
+    apply Finset.filter_congr
+    intro z _
+    rw [f5Poly_eval]
+  rw [hset]
+  exact le_trans (int_roots_card_le_natDegree _ (f5Poly_ne_zero P hdeg T V) (castA A))
+    (f5Poly_natDegree_le P hdeg T V)
+
+/-- One `F5` pattern: the `(i, j)` piece of `¬F5`. -/
+noncomputable def f5Bad (A : Finset ℕ) (P : Polynomial ℤ) (i j : Fin 4) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (CubicSupport.D8.collisionSet A P).filter (fun q =>
+    (∑ k, (↑(q.1 k) : ℤ)) - (↑(q.1 i) : ℤ) = (∑ k, (↑(q.2 k) : ℤ)) - (↑(q.2 j) : ℤ))
+
+/-- `violF5` is covered by the sixteen `(i, j)` patterns. -/
+theorem violF5_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF5 A P ⊆ (Finset.univ.product Finset.univ).biUnion
+      (fun p : Fin 4 × Fin 4 => f5Bad A P p.1 p.2) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F5, not_forall, not_ne_iff] at hqnot
+  obtain ⟨i, j, hij⟩ := hqnot
+  exact Finset.mem_biUnion.mpr
+    ⟨(i, j), Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩,
+      Finset.mem_filter.mpr ⟨hqcol, hij⟩⟩
+
+/-- Cardinality form: sixteen patterns suffice. -/
+theorem violF5_card_le_sum (A : Finset ℕ) (P : Polynomial ℤ) :
+    (CubicSupport.D8.violF5 A P).card
+      ≤ ∑ p ∈ Finset.univ.product Finset.univ, (f5Bad A P p.1 p.2).card :=
+  le_trans (Finset.card_le_card (violF5_subset_biUnion A P)) Finset.card_biUnion_le
+
+/-- **One `(i, j)` pattern costs `N⁴(9N + NF)`.** Over `x ∈ A⁴` the `y`-side splits by `y_j`; each
+slice injects into a `tripleFibre` at `(T x, ΣPx − P(y_j))`, at most three `y_j` are degenerate
+(`f5_degenerate_card_le`, costing `3N` each) and the rest cost `F`. -/
+theorem f5Bad_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ T S : ℤ, violF4Coeff P T S ≠ 0 → (tripleFibre A P T S).card ≤ F)
+    (i j : Fin 4) :
+    (f5Bad A P i j).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  classical
+  set Tx : (Fin 4 → ℕ) → ℤ := fun x => (∑ k, (↑(x k) : ℤ)) - (↑(x i) : ℤ) with hTx
+  set S0x : (Fin 4 → ℕ) → ℤ := fun x => ∑ k, Polynomial.eval ((x k : ℤ)) P with hS0x
+  have hBc : (CubicSupport.D8.boxN A).card = A.card ^ 4 := boxN_card' A
+  have hmapsTo : ∀ q ∈ f5Bad A P i j, q.1 ∈ CubicSupport.D8.boxN A := by
+    intro q hq
+    obtain ⟨hqcol, -⟩ := Finset.mem_filter.mp hq
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hfib : ∀ x ∈ CubicSupport.D8.boxN A,
+      ((f5Bad A P i j).filter (fun q => q.1 = x)).card ≤ 9 * A.card + A.card * F := by
+    intro x hx
+    set T : ℤ := Tx x with hT
+    set S0 : ℤ := S0x x with hS0
+    have hmapsTo2 : ∀ q ∈ (f5Bad A P i j).filter (fun q => q.1 = x), q.2 j ∈ A := by
+      intro q hq
+      obtain ⟨hqB, -⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hqcol, -⟩ := Finset.mem_filter.mp hqB
+      have hq2 : q.2 ∈ CubicSupport.D8.boxN A :=
+        (Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1).2
+      exact Fintype.mem_piFinset.mp hq2 j
+    rw [Finset.card_eq_sum_card_fiberwise hmapsTo2]
+    have hslice : ∀ w ∈ A,
+        (((f5Bad A P i j).filter (fun q => q.1 = x)).filter (fun q => q.2 j = w)).card
+          ≤ (tripleFibre A P T (S0 - Polynomial.eval ((w : ℤ)) P)).card := by
+      intro w hw
+      have hmemOn : ∀ q ∈ ((f5Bad A P i j).filter (fun q => q.1 = x)).filter (fun q => q.2 j = w),
+          dropAt j q.2 ∈ tripleFibre A P T (S0 - Polynomial.eval ((w : ℤ)) P) := by
+        intro q hq
+        obtain ⟨hqF, hqw⟩ := Finset.mem_filter.mp hq
+        obtain ⟨hqB, hqx⟩ := Finset.mem_filter.mp hqF
+        obtain ⟨hqcol, hqeq⟩ := Finset.mem_filter.mp hqB
+        obtain ⟨hqbox, hqF0⟩ := Finset.mem_filter.mp hqcol
+        have hq2 : q.2 ∈ CubicSupport.D8.boxN A := (Finset.mem_product.mp hqbox).2
+        have hq2A : ∀ k : Fin 4, q.2 k ∈ A := fun k => Fintype.mem_piFinset.mp hq2 k
+        have hsum : (∑ k : Fin 3, ((dropAt j q.2 k : ℕ) : ℤ)) = T := by
+          have h2 : (∑ k : Fin 4, ((q.2 k : ℕ) : ℤ))
+              = ((q.2 j : ℕ) : ℤ)
+                + (∑ k : Fin 3, ((q.2 (Fin.succAbove j k) : ℕ) : ℤ)) :=
+            Fin.sum_univ_succAbove (fun k : Fin 4 => ((q.2 k : ℕ) : ℤ)) j
+          have h3 : (∑ k : Fin 4, ((q.2 k : ℕ) : ℤ)) - ((q.2 j : ℕ) : ℤ)
+              = (∑ k : Fin 4, ((q.1 k : ℕ) : ℤ)) - ((q.1 i : ℕ) : ℤ) := hqeq.symm
+          have e1 : (∑ k : Fin 3, ((dropAt j q.2 k : ℕ) : ℤ))
+              = (∑ k : Fin 4, ((q.2 k : ℕ) : ℤ)) - ((q.2 j : ℕ) : ℤ) := by
+            rw [show (∑ k : Fin 3, ((dropAt j q.2 k : ℕ) : ℤ))
+                = (∑ k : Fin 3, ((q.2 (Fin.succAbove j k) : ℕ) : ℤ)) from rfl]
+            rw [h2]
+            ring
+          rw [hT]
+          show (∑ k : Fin 3, ((dropAt j q.2 k : ℕ) : ℤ))
+              = (∑ k : Fin 4, ((x k : ℕ) : ℤ)) - ((x i : ℕ) : ℤ)
+          rw [← hqx]
+          linarith [e1, h3]
+        have hval : (∑ k : Fin 3, Polynomial.eval ((dropAt j q.2 k : ℕ) : ℤ) P)
+            = S0 - Polynomial.eval ((w : ℤ)) P := by
+          have h2 : (∑ k : Fin 4, Polynomial.eval ((q.2 k : ℕ) : ℤ) P)
+              = Polynomial.eval ((q.2 j : ℕ) : ℤ) P
+                + (∑ k : Fin 3, Polynomial.eval ((q.2 (Fin.succAbove j k) : ℕ) : ℤ) P) :=
+            Fin.sum_univ_succAbove (fun k : Fin 4 => Polynomial.eval ((q.2 k : ℕ) : ℤ) P) j
+          have h3 : (∑ k : Fin 4, Polynomial.eval ((q.2 k : ℕ) : ℤ) P)
+              = (∑ k : Fin 4, Polynomial.eval ((q.1 k : ℕ) : ℤ) P) := by
+            simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hqF0.symm
+          have h5 : Polynomial.eval ((q.2 j : ℕ) : ℤ) P = Polynomial.eval ((w : ℕ) : ℤ) P := by
+            rw [hqw]
+          have e2 : (∑ k : Fin 3, Polynomial.eval ((dropAt j q.2 k : ℕ) : ℤ) P)
+              = (∑ k : Fin 4, Polynomial.eval ((q.2 k : ℕ) : ℤ) P)
+                - Polynomial.eval ((q.2 j : ℕ) : ℤ) P := by
+            rw [show (∑ k : Fin 3, Polynomial.eval ((dropAt j q.2 k : ℕ) : ℤ) P)
+                = (∑ k : Fin 3, Polynomial.eval ((q.2 (Fin.succAbove j k) : ℕ) : ℤ) P) from rfl]
+            rw [h2]
+            ring
+          rw [hS0]
+          show (∑ k : Fin 3, Polynomial.eval ((dropAt j q.2 k : ℕ) : ℤ) P)
+              = (∑ k : Fin 4, Polynomial.eval ((x k : ℤ)) P) - Polynomial.eval ((w : ℤ)) P
+          rw [← hqx]
+          linarith [e2, h3, h5]
+        refine Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr (fun k => hq2A _), hsum, hval⟩
+      have hinjOn : ∀ q ∈ ((f5Bad A P i j).filter (fun q => q.1 = x)).filter (fun q => q.2 j = w),
+          ∀ q' ∈ ((f5Bad A P i j).filter (fun q => q.1 = x)).filter (fun q => q.2 j = w),
+          dropAt j q.2 = dropAt j q'.2 → q = q' := by
+        intro q hq q' hq' hdrop
+        have hx1 : q.1 = q'.1 := by
+          rw [(Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).2,
+            (Finset.mem_filter.mp (Finset.mem_filter.mp hq').1).2]
+        have hwj : q.2 j = q'.2 j := by
+          rw [(Finset.mem_filter.mp hq).2, (Finset.mem_filter.mp hq').2]
+        have hrec : ∀ y : Fin 4 → ℕ, Fin.insertNth j (y j) (dropAt j y) = y := by
+          intro y
+          rw [Fin.insertNth_eq_iff]
+          exact ⟨rfl, by funext k; rfl⟩
+        have hy : q.2 = q'.2 := by
+          calc q.2 = Fin.insertNth j (q.2 j) (dropAt j q.2) := (hrec q.2).symm
+            _ = Fin.insertNth j (q'.2 j) (dropAt j q'.2) := by rw [hwj, hdrop]
+            _ = q'.2 := hrec q'.2
+        exact Prod.ext hx1 hy
+      exact Finset.card_le_card_of_injOn (fun q => dropAt j q.2) hmemOn hinjOn
+    set Dg : Finset ℕ := A.filter
+      (fun w => violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0) with hDg
+    have hDgc : Dg.card ≤ 3 := f5_degenerate_card_le A P hdeg T S0
+    have hunion : A = Dg ∪ A.filter
+        (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0)) := by
+      rw [hDg]
+      ext w
+      simp only [Finset.mem_union, Finset.mem_filter]
+      tauto
+    have hdisj : Disjoint Dg (A.filter
+        (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0))) := by
+      rw [Finset.disjoint_left]
+      intro w h1 h2
+      exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+    calc ∑ w ∈ A, (((f5Bad A P i j).filter (fun q => q.1 = x)).filter (fun q => q.2 j = w)).card
+        ≤ ∑ w ∈ A, (tripleFibre A P T (S0 - Polynomial.eval ((w : ℤ)) P)).card :=
+          Finset.sum_le_sum hslice
+      _ = ∑ w ∈ Dg, (tripleFibre A P T (S0 - Polynomial.eval ((w : ℤ)) P)).card
+            + ∑ w ∈ A.filter
+                (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0)),
+                (tripleFibre A P T (S0 - Polynomial.eval ((w : ℤ)) P)).card := by
+          rw [← Finset.sum_union hdisj, ← hunion]
+      _ ≤ ∑ _w ∈ Dg, (3 * A.card)
+            + ∑ _w ∈ A.filter
+                (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0)), F := by
+          refine add_le_add ?_ ?_
+          · refine Finset.sum_le_sum (fun w hw => ?_)
+            exact tripleFibre_card_le_degenerate A P hdeg T _ (Finset.mem_filter.mp hw).2
+          · refine Finset.sum_le_sum (fun w hw => ?_)
+            exact hF T _ (Finset.mem_filter.mp hw).2
+      _ = Dg.card * (3 * A.card) + (A.filter
+              (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0))).card * F := by
+          rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+      _ ≤ 3 * (3 * A.card) + A.card * F := by
+          have h2 : (A.filter
+              (fun w : ℕ => ¬ (violF4Coeff P T (S0 - Polynomial.eval ((w : ℤ)) P) = 0))).card
+              ≤ A.card := Finset.card_le_card (Finset.filter_subset _ _)
+          have h3 : (3 * A.card) ≥ 0 := Nat.zero_le _
+          nlinarith [hDgc, h2, h3]
+      _ = 9 * A.card + A.card * F := by ring
+  calc ∑ x ∈ CubicSupport.D8.boxN A,
+        ((f5Bad A P i j).filter (fun q => q.1 = x)).card
+      ≤ ∑ _x ∈ CubicSupport.D8.boxN A, (9 * A.card + A.card * F) := Finset.sum_le_sum hfib
+    _ = (CubicSupport.D8.boxN A).card * (9 * A.card + A.card * F) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 4 * (9 * A.card + A.card * F) := by rw [hBc]
+
+/-- **The `F5` row, assembled**: the sixteen patterns give `16·N⁴(9N + NF)`. -/
+theorem violF5_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ T S : ℤ, violF4Coeff P T S ≠ 0 → (tripleFibre A P T S).card ≤ F) :
+    (CubicSupport.D8.violF5 A P).card
+      ≤ 16 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+  refine le_trans (violF5_card_le_sum A P) ?_
+  have hstep : ∀ p ∈ Finset.univ.product Finset.univ,
+      (f5Bad A P p.1 p.2).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+    intro p _
+    exact f5Bad_card_le A P hdeg F hF p.1 p.2
+  calc ∑ p ∈ Finset.univ.product Finset.univ, (f5Bad A P p.1 p.2).card
+      ≤ ∑ _p ∈ Finset.univ.product Finset.univ,
+          (A.card ^ 4 * (9 * A.card + A.card * F)) := Finset.sum_le_sum hstep
+    _ = (Finset.univ.product Finset.univ).card
+          * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = 16 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+        have h16 : (Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)).card = 16 := by
+          simp [Finset.card_product, Fintype.card_fin]
+        rw [h16]
+
+/-- **The `F5` row is `N5Bound`.** Same `τ` absorption as the `F4` row; since the degenerate cost is
+already inside `16N⁴(9N + NF)`, no separate degenerate-key count is needed. -/
+theorem violF5_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF5 A P) := by
+  intro ε hε
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  set a3 := P.coeff 3 with ha3
+  set b2 := P.coeff 2 with hb2
+  set K : ℤ := 2 * (3 * |a3| + |b2|) with hK
+  have hK0 : (0 : ℤ) ≤ K := by
+    rw [hK]
+    have h1 := abs_nonneg a3
+    have h2 := abs_nonneg b2
+    nlinarith
+  have hK0R : (0 : ℝ) ≤ (K : ℝ) := by exact_mod_cast hK0
+  set C1 : ℝ := 8 * Cτ ^ 3 * (K : ℝ) ^ ε with hC1
+  have hC1nn : (0 : ℝ) ≤ C1 := by
+    rw [hC1]
+    positivity
+  refine ⟨16 * C1 + 160, by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  set F : ℕ := Nat.ceil (C1 * (M : ℝ) ^ ε) with hF
+  have hFnn : (0 : ℝ) ≤ C1 * (M : ℝ) ^ ε := by positivity
+  have hFR : (F : ℝ) ≤ C1 * (M : ℝ) ^ ε + 1 := by
+    have h := Nat.ceil_lt_add_one hFnn
+    rw [hF]
+    linarith
+  have hFge : C1 * (M : ℝ) ^ ε ≤ (F : ℝ) := by
+    rw [hF]
+    exact Nat.le_ceil _
+  -- the per-fibre bound, identical to the `F4` row
+  have hFb : ∀ T S : ℤ, violF4Coeff P T S ≠ 0 → (tripleFibre A P T S).card ≤ F := by
+    intro T S hC
+    by_cases hemp : (tripleFibre A P T S).Nonempty
+    · obtain ⟨u, hu⟩ := hemp
+      set Cc : ℤ := violF4Coeff P T S with hCc
+      have hCne : Cc ≠ 0 := by rw [hCc]; exact hC
+      have hcard : (tripleFibre A P T S).card ≤ (2 * Cc.natAbs.divisors.card) ^ 3 := by
+        have h := tripleFibre_card_le_coeff A P hdeg T S hC
+        rw [← hCc] at h
+        exact h
+      have hCabs : |Cc| ≤ (2 * (3 * |a3| * (M : ℤ) + |b2|)) ^ 3 := by
+        have h := violF4Coeff_abs_le_prod A P hdeg hM1 hA T S hu
+        rw [← hCc] at h
+        exact h
+      have hKM : (2 * (3 * |a3| * (M : ℤ) + |b2|)) ^ 3 ≤ (K * (M : ℤ)) ^ 3 := by
+        have hle : 2 * (3 * |a3| * (M : ℤ) + |b2|) ≤ K * (M : ℤ) := by
+          rw [hK]
+          have h1 := abs_nonneg a3
+          have h2 := abs_nonneg b2
+          have hMZ : (1 : ℤ) ≤ (M : ℤ) := by exact_mod_cast hM1
+          nlinarith
+        have h0 : (0 : ℤ) ≤ 2 * (3 * |a3| * (M : ℤ) + |b2|) := by
+          have h1 := abs_nonneg a3
+          have h2 := abs_nonneg b2
+          have hMZ : (0 : ℤ) ≤ (M : ℤ) := by positivity
+          nlinarith
+        exact pow_le_pow_left₀ h0 hle 3
+      have h2 : |Cc| ≤ (K * (M : ℤ)) ^ 3 := le_trans hCabs hKM
+      have hC3 : ((Cc.natAbs : ℕ) : ℝ) ≤ ((K : ℝ) * (M : ℝ)) ^ 3 := by
+        have ha : ((Cc.natAbs : ℕ) : ℝ) = (((Cc.natAbs : ℕ) : ℤ) : ℝ) := by push_cast; norm_num
+        have hb : (((Cc.natAbs : ℕ) : ℤ) : ℝ) = ((|Cc| : ℤ) : ℝ) := by
+          rw [Int.natCast_natAbs]
+        have hc : ((|Cc| : ℤ) : ℝ) ≤ (((K * (M : ℤ)) ^ 3 : ℤ) : ℝ) := by exact_mod_cast h2
+        have hd : (((K * (M : ℤ)) ^ 3 : ℤ) : ℝ) = ((K : ℝ) * (M : ℝ)) ^ 3 := by
+          push_cast; ring
+        calc ((Cc.natAbs : ℕ) : ℝ) = (((Cc.natAbs : ℕ) : ℤ) : ℝ) := ha
+          _ = ((|Cc| : ℤ) : ℝ) := hb
+          _ ≤ (((K * (M : ℤ)) ^ 3 : ℤ) : ℝ) := hc
+          _ = ((K : ℝ) * (M : ℝ)) ^ 3 := hd
+      have hCpos : (0 : ℝ) < ((Cc.natAbs : ℕ) : ℝ) := by
+        have h1 : 0 < Cc.natAbs := by
+          rw [Int.natAbs_pos]
+          exact hCne
+        exact_mod_cast h1
+      have hx0 : (0 : ℝ) ≤ (K : ℝ) * (M : ℝ) := by positivity
+      have htau := hCτ Cc.natAbs (by omega : 1 ≤ Cc.natAbs)
+      have hstep1 : ((Cc.natAbs : ℕ) : ℝ) ^ (ε / 9) ≤ ((K : ℝ) * (M : ℝ)) ^ (ε / 3) := by
+        have h1 : ((Cc.natAbs : ℕ) : ℝ) ^ (ε / 9) ≤ ((((K : ℝ) * (M : ℝ)) ^ 3)) ^ (ε / 9) :=
+          Real.rpow_le_rpow (le_of_lt hCpos) hC3 (by positivity)
+        have h2 : ((((K : ℝ) * (M : ℝ)) ^ 3)) ^ (ε / 9) = ((K : ℝ) * (M : ℝ)) ^ (ε / 3) := by
+          rw [← Real.rpow_natCast ((K : ℝ) * (M : ℝ)) 3, ← Real.rpow_mul hx0]
+          congr 1
+          ring
+        linarith [h1, h2.le, h2.ge]
+      have hcube : (2 * ((Cc.natAbs.divisors.card : ℕ) : ℝ)) ^ 3 ≤ C1 * (M : ℝ) ^ ε := by
+        have h1 : ((Cc.natAbs.divisors.card : ℕ) : ℝ)
+            ≤ Cτ * ((K : ℝ) * (M : ℝ)) ^ (ε / 3) := by
+          calc ((Cc.natAbs.divisors.card : ℕ) : ℝ)
+              ≤ Cτ * ((Cc.natAbs : ℕ) : ℝ) ^ (ε / 9) := htau
+            _ ≤ Cτ * ((K : ℝ) * (M : ℝ)) ^ (ε / 3) :=
+                mul_le_mul_of_nonneg_left hstep1 hCτpos.le
+        have h3 : (((K : ℝ) * (M : ℝ)) ^ (ε / 3)) ^ 3 = ((K : ℝ) * (M : ℝ)) ^ ε := by
+          have hcast3 : (((K : ℝ) * (M : ℝ)) ^ (ε / 3)) ^ 3
+              = (((K : ℝ) * (M : ℝ)) ^ (ε / 3)) ^ (3 : ℝ) := (Real.rpow_natCast _ 3).symm
+          rw [hcast3, ← Real.rpow_mul hx0]
+          congr 1
+          ring
+        have h4 : ((K : ℝ) * (M : ℝ)) ^ ε = (K : ℝ) ^ ε * (M : ℝ) ^ ε := Real.mul_rpow hK0R hMr
+        have h2 : (2 * (Cτ * ((K : ℝ) * (M : ℝ)) ^ (ε / 3))) ^ 3 = C1 * (M : ℝ) ^ ε := by
+          rw [hC1]
+          calc (2 * (Cτ * ((K : ℝ) * (M : ℝ)) ^ (ε / 3))) ^ 3
+              = 8 * Cτ ^ 3 * (((K : ℝ) * (M : ℝ)) ^ (ε / 3)) ^ 3 := by ring
+            _ = 8 * Cτ ^ 3 * ((K : ℝ) * (M : ℝ)) ^ ε := by rw [h3]
+            _ = 8 * Cτ ^ 3 * ((K : ℝ) ^ ε * (M : ℝ) ^ ε) := by rw [h4]
+            _ = 8 * Cτ ^ 3 * (K : ℝ) ^ ε * (M : ℝ) ^ ε := by ring
+        have h2a : (0 : ℝ) ≤ 2 * ((Cc.natAbs.divisors.card : ℕ) : ℝ) := by positivity
+        have hle2 : 2 * ((Cc.natAbs.divisors.card : ℕ) : ℝ)
+            ≤ 2 * (Cτ * ((K : ℝ) * (M : ℝ)) ^ (ε / 3)) := by linarith [h1]
+        rw [← h2]
+        exact pow_le_pow_left₀ h2a hle2 3
+      have hc3 : ((tripleFibre A P T S).card : ℝ) ≤ (F : ℝ) := by
+        have h1 : ((tripleFibre A P T S).card : ℝ)
+            ≤ (((2 * Cc.natAbs.divisors.card) ^ 3 : ℕ) : ℝ) := by exact_mod_cast hcard
+        have h2 : (((2 * Cc.natAbs.divisors.card) ^ 3 : ℕ) : ℝ)
+            = (2 * ((Cc.natAbs.divisors.card : ℕ) : ℝ)) ^ 3 := by push_cast; ring
+        linarith [h1, h2.le, h2.ge, hcube, hFge]
+      exact_mod_cast hc3
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hemp]
+      exact Nat.zero_le _
+  -- assembly
+  have hsplit := violF5_card_le A P hdeg F hFb
+  by_cases hN : A.card = 0
+  · have hz : ((CubicSupport.D8.violF5 A P).card : ℝ) ≤ 0 := by
+      have h1 := hsplit
+      have h0 : 16 * (A.card ^ 4 * (9 * A.card + A.card * F)) = 0 := by rw [hN]; ring
+      rw [h0] at h1
+      exact_mod_cast h1
+    have hr : (16 * C1 + 160) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 = 0 := by
+      rw [hN]; ring
+    linarith
+  · have hN1 : 1 ≤ A.card := Nat.one_le_iff_ne_zero.mpr hN
+    have hNnn : (0 : ℝ) ≤ (A.card : ℝ) := by positivity
+    have hpow1 : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+    have hcast : ((CubicSupport.D8.violF5 A P).card : ℝ)
+        ≤ ((16 * (A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ) := by exact_mod_cast hsplit
+    have hexp : ((16 * (A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ)
+        = 144 * (A.card : ℝ) ^ 5 + 16 * (A.card : ℝ) ^ 5 * (F : ℝ) := by
+      push_cast
+      ring
+    rw [hexp] at hcast
+    have hFn : (0 : ℝ) ≤ (F : ℝ) := by positivity
+    have h5n : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := pow_nonneg hNnn 5
+    have t3 : 16 * (A.card : ℝ) ^ 5 * (F : ℝ)
+        ≤ 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+      mul_le_mul_of_nonneg_left hFR (by positivity)
+    have hmid : 144 * (A.card : ℝ) ^ 5 + 16 * (A.card : ℝ) ^ 5 * (F : ℝ)
+        ≤ 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 160 * (A.card : ℝ) ^ 5 := by
+      have heq : 144 * (A.card : ℝ) ^ 5 + 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1)
+          = 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 160 * (A.card : ℝ) ^ 5 := by ring
+      rw [← heq]
+      linarith [t3]
+    have hfin : 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 160 * (A.card : ℝ) ^ 5
+        ≤ (16 * C1 + 160) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      have he : (16 * C1 + 160) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5
+          = 16 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε)
+            + 160 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by ring
+      rw [he]
+      have h160 : 160 * (A.card : ℝ) ^ 5 ≤ 160 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by
+        have h := mul_le_mul_of_nonneg_left hpow1 h5n
+        nlinarith [h]
+      linarith [h160]
+    linarith [hcast, hmid, hfin]
+
+/-! #### The `F6` row: setup
+
+`¬F6 q` means `Σx − x_i = 2y_j + y_k` for some `i, j, k`. The subtlety is `j = k`: then the
+condition reads `3y_j = Σx − x_i`, so `y_j` is *determined* and the remaining three `y`'s form a
+`tripleFibre`; for `j ≠ k` we may fix `y_j` freely and the remaining **pair** is a
+`pairValueFibre`. So the row splits into two structurally different families. -/
+
+/-- The two-dimensional `ℕ → ℤ` bridge for pair filters. -/
+theorem card_filter_prod_nat_eq_int (A : Finset ℕ) (q : ℤ × ℤ → Prop) [DecidablePred q] :
+    ((A ×ˢ A).filter (fun p : ℕ × ℕ => q ((p.1 : ℤ), (p.2 : ℤ)))).card
+      = (((castA A) ×ˢ (castA A)).filter q).card := by
+  classical
+  have himg : ((A ×ˢ A).filter (fun p : ℕ × ℕ => q ((p.1 : ℤ), (p.2 : ℤ)))).image
+        (fun p : ℕ × ℕ => ((p.1 : ℤ), (p.2 : ℤ)))
+      = ((castA A) ×ˢ (castA A)).filter q := by
+    ext z
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_product, castA]
+    constructor
+    · rintro ⟨p, ⟨⟨h1, h2⟩, hq⟩, rfl⟩
+      exact ⟨⟨⟨p.1, h1, rfl⟩, ⟨p.2, h2, rfl⟩⟩, hq⟩
+    · rintro ⟨⟨⟨u, hu, hzu⟩, ⟨v, hv, hzv⟩⟩, hq⟩
+      have hz : ((u : ℤ), (v : ℤ)) = z := by
+        rw [Prod.ext_iff]
+        exact ⟨hzu, hzv⟩
+      refine ⟨(u, v), ⟨⟨hu, hv⟩, ?_⟩, hz⟩
+      rw [hz]
+      exact hq
+  have hinj : Function.Injective (fun p : ℕ × ℕ => ((p.1 : ℤ), (p.2 : ℤ))) := by
+    intro p p' h
+    have h1 : (p.1 : ℤ) = (p'.1 : ℤ) := congrArg Prod.fst h
+    have h2 : (p.2 : ℤ) = (p'.2 : ℤ) := congrArg Prod.snd h
+    exact Prod.ext (by exact_mod_cast h1) (by exact_mod_cast h2)
+  rw [← himg]
+  exact (Finset.card_image_of_injective _ hinj).symm
+
+/-- **`pairValueFibre` is `valueSumFibre` read through the `ℕ → ℤ` cast**, so the existing bound
+`valueSum_card_le` applies to the pair fibres of the `F6` row. -/
+theorem pairValueFibre_card_eq (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (t : ℤ) :
+    (pairValueFibre A P t).card
+      = (CubicSupport.valueSumFibre (P.coeff 3) (P.coeff 2) (P.coeff 1) (P.coeff 0) (castA A) t).card := by
+  classical
+  set q : ℤ × ℤ → Prop := fun z =>
+    (P.coeff 3 * z.1 ^ 3 + P.coeff 2 * z.1 ^ 2 + P.coeff 1 * z.1 + P.coeff 0
+      + (P.coeff 3 * z.2 ^ 3 + P.coeff 2 * z.2 ^ 2 + P.coeff 1 * z.2 + P.coeff 0) = t) with hq
+  have h1 : (pairValueFibre A P t)
+      = (A ×ˢ A).filter (fun p : ℕ × ℕ => q ((p.1 : ℤ), (p.2 : ℤ))) := by
+    unfold pairValueFibre
+    apply Finset.filter_congr
+    intro p _
+    simp only [hq]
+    rw [cubic_eval_eq P hdeg ((p.1 : ℤ)), cubic_eval_eq P hdeg ((p.2 : ℤ))]
+  rw [h1, card_filter_prod_nat_eq_int A q]
+  unfold CubicSupport.valueSumFibre
+  apply congrArg Finset.card
+  apply Finset.filter_congr
+  intro z _
+  simp only [hq]
+
+/-- **A cubic takes each value at most three times** on `A`. -/
+theorem cubic_value_card_le_three (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (c : ℤ) : (A.filter (fun v : ℕ => Polynomial.eval ((v : ℤ)) P = c)).card ≤ 3 := by
+  classical
+  rw [card_filter_nat_eq_card_filter A (fun z : ℤ => Polynomial.eval z P = c)]
+  set q : Polynomial ℤ := P - Polynomial.C c with hq
+  have hqne : q ≠ 0 := by
+    intro h
+    have h3 : q.coeff 3 = 0 := by rw [h]; simp
+    rw [hq] at h3
+    rw [Polynomial.coeff_sub, Polynomial.coeff_C] at h3
+    simp only [show (3 : ℕ) ≠ 0 by norm_num, if_false, sub_zero] at h3
+    exact coeff_three_ne_zero hdeg h3
+  have hqd : q.natDegree ≤ 3 := by
+    rw [hq]
+    refine le_trans (Polynomial.natDegree_sub_le _ _) ?_
+    rw [max_le_iff]
+    exact ⟨le_of_eq hdeg, by compute_degree; norm_num⟩
+  have hset : (castA A).filter (fun z : ℤ => Polynomial.eval z P = c)
+      = (castA A).filter (fun z : ℤ => q.eval z = 0) := by
+    apply Finset.filter_congr
+    intro z _
+    rw [hq]
+    simp only [Polynomial.eval_sub, Polynomial.eval_C]
+    constructor <;> intro h <;> linarith
+  rw [hset]
+  exact le_trans (int_roots_card_le_natDegree _ hqne (castA A)) hqd
+
+/-- **The pair fibre is at most `3N`, for every `t`.** Fixing the first coordinate leaves a cubic
+equation in the second, which has at most three roots; this covers the degenerate case uniformly,
+so the `F6` row needs no degenerate-key count at all. -/
+theorem pairValueFibre_card_le_three_mul (A : Finset ℕ) (P : Polynomial ℤ)
+    (hdeg : P.natDegree = 3) (t : ℤ) :
+    (pairValueFibre A P t).card ≤ 3 * A.card := by
+  classical
+  unfold pairValueFibre
+  set S := (A ×ˢ A).filter
+    (fun p : ℕ × ℕ => Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = t) with hS
+  have hmaps : ∀ p ∈ S, p.1 ∈ A := by
+    intro p hp
+    rw [hS] at hp
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hp).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmaps]
+  have hslice : ∀ x ∈ A, (S.filter (fun p => p.1 = x)).card ≤ 3 := by
+    intro x _
+    have hinj : ∀ p ∈ S.filter (fun p => p.1 = x), ∀ p' ∈ S.filter (fun p => p.1 = x),
+        p.2 = p'.2 → p = p' := by
+      intro p hp p' hp' heq
+      have h1 : p.1 = x := (Finset.mem_filter.mp hp).2
+      have h2 : p'.1 = x := (Finset.mem_filter.mp hp').2
+      exact Prod.ext (h1.trans h2.symm) heq
+    have hkey : ∀ p ∈ S.filter (fun p => p.1 = x),
+        p.2 ∈ A.filter (fun v : ℕ => Polynomial.eval ((v : ℤ)) P
+          = t - Polynomial.eval ((x : ℤ)) P) := by
+      intro p hp
+      obtain ⟨hpS, hpx⟩ := Finset.mem_filter.mp hp
+      rw [hS] at hpS
+      obtain ⟨hpmem, hpeq⟩ := Finset.mem_filter.mp hpS
+      have hp2 : p.2 ∈ A := (Finset.mem_product.mp hpmem).2
+      refine Finset.mem_filter.mpr ⟨hp2, ?_⟩
+      rw [hpx] at hpeq
+      linarith
+    exact le_trans (Finset.card_le_card_of_injOn (fun p => p.2) hkey hinj)
+      (cubic_value_card_le_three A P hdeg _)
+  calc ∑ x ∈ A, (S.filter (fun p => p.1 = x)).card
+      ≤ ∑ _x ∈ A, 3 := Finset.sum_le_sum hslice
+    _ = A.card * 3 := by rw [Finset.sum_const, smul_eq_mul]
+    _ = 3 * A.card := by ring
+
+/-- One `F6` pattern, first half: `Σx − x_i = 2y_j + y_k`. -/
+noncomputable def f6Bad (A : Finset ℕ) (P : Polynomial ℤ) (i j k : Fin 4) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (CubicSupport.D8.collisionSet A P).filter (fun q =>
+    (∑ m, (↑(q.1 m) : ℤ)) - (↑(q.1 i) : ℤ) = 2 * (↑(q.2 j) : ℤ) + (↑(q.2 k) : ℤ))
+
+/-- One `F6` pattern, second (symmetric) half: `Σy − y_i = 2x_j + x_k`. -/
+noncomputable def f6BadR (A : Finset ℕ) (P : Polynomial ℤ) (i j k : Fin 4) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (CubicSupport.D8.collisionSet A P).filter (fun q =>
+    (∑ m, (↑(q.2 m) : ℤ)) - (↑(q.2 i) : ℤ) = 2 * (↑(q.1 j) : ℤ) + (↑(q.1 k) : ℤ))
+
+/-- `violF6` is covered by the sixty-four patterns of each of the two halves. -/
+theorem violF6_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF6 A P ⊆
+      ((Finset.univ.product Finset.univ).product Finset.univ).biUnion
+          (fun t : (Fin 4 × Fin 4) × Fin 4 => f6Bad A P t.1.1 t.1.2 t.2)
+        ∪ ((Finset.univ.product Finset.univ).product Finset.univ).biUnion
+          (fun t : (Fin 4 × Fin 4) × Fin 4 => f6BadR A P t.1.1 t.1.2 t.2) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F6] at hqnot
+  rw [not_and_or] at hqnot
+  rcases hqnot with h | h
+  · simp only [not_forall, not_ne_iff] at h
+    obtain ⟨i, j, k, hijk⟩ := h
+    exact Finset.mem_union_left _
+      (Finset.mem_biUnion.mpr
+        ⟨((i, j), k),
+          Finset.mem_product.mpr
+            ⟨Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩, Finset.mem_univ _⟩,
+          Finset.mem_filter.mpr ⟨hqcol, hijk⟩⟩)
+  · simp only [not_forall, not_ne_iff] at h
+    obtain ⟨i, j, k, hijk⟩ := h
+    exact Finset.mem_union_right _
+      (Finset.mem_biUnion.mpr
+        ⟨((i, j), k),
+          Finset.mem_product.mpr
+            ⟨Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩, Finset.mem_univ _⟩,
+          Finset.mem_filter.mpr ⟨hqcol, hijk⟩⟩)
+
+/-- Cardinality form: the two halves contribute `Σ f6Bad + Σ f6BadR`. -/
+theorem violF6_card_le_sum (A : Finset ℕ) (P : Polynomial ℤ) :
+    (CubicSupport.D8.violF6 A P).card
+      ≤ (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (f6Bad A P t.1.1 t.1.2 t.2).card)
+        + (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (f6BadR A P t.1.1 t.1.2 t.2).card) := by
+  refine le_trans (Finset.card_le_card (violF6_subset_biUnion A P)) ?_
+  refine le_trans (Finset.card_union_le _ _) ?_
+  exact Nat.add_le_add Finset.card_biUnion_le Finset.card_biUnion_le
+
+/-- For `j ≠ k` there are two further coordinates, distinct from each other and from both. -/
+theorem exists_otherPair (j k : Fin 4) (hjk : j ≠ k) :
+    ∃ p q : Fin 4, p ≠ q ∧ p ≠ j ∧ p ≠ k ∧ q ≠ j ∧ q ≠ k := by
+  revert j k
+  decide
+
+/-- **The nondegenerate pair bound**, from `valueSum_card_le` through the cast bridge. -/
+theorem pairValueFibre_card_le_valueSum (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (t : ℤ)
+    (hN : 27 * (P.coeff 3) ^ 2 * t
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) ≠ 0) :
+    (pairValueFibre A P t).card
+      ≤ 4 * (27 * (P.coeff 3) ^ 2 * t
+        - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+          - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1)).natAbs.divisors.card := by
+  rw [pairValueFibre_card_eq A P hdeg t]
+  exact CubicSupport.valueSum_card_le (coeff_three_ne_zero hdeg) (castA A) t hN
+
+/-- The constant part of the `F6` degeneracy condition. -/
+noncomputable def f6K (P : Polynomial ℤ) : ℤ :=
+  27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3 - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1
+
+/-- **The degeneracy cubic in `a`**, written by its explicit coefficients so that `coeff 3` is
+literally `189a₃³` (no `Polynomial.comp` reasoning needed). -/
+noncomputable def f6DiagPoly (P : Polynomial ℤ) (T V : ℤ) : Polynomial ℤ :=
+  Polynomial.C (189 * (P.coeff 3) ^ 3) * Polynomial.X ^ 3
+    + Polynomial.C (27 * (P.coeff 3) ^ 2 * (-(5 * P.coeff 2) - 12 * P.coeff 3 * T))
+        * Polynomial.X ^ 2
+    + Polynomial.C (27 * (P.coeff 3) ^ 2 * (P.coeff 1 + 6 * P.coeff 3 * T ^ 2
+        + 4 * P.coeff 2 * T)) * Polynomial.X
+    + Polynomial.C (27 * (P.coeff 3) ^ 2 * (V - 2 * P.coeff 0 - P.coeff 3 * T ^ 3
+        - P.coeff 2 * T ^ 2 - P.coeff 1 * T) - 2 * f6K P)
+
+theorem f6DiagPoly_eval (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (T V a : ℤ) :
+    (f6DiagPoly P T V).eval a
+      = 27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval a P - Polynomial.eval (T - 2 * a) P)
+        - 2 * f6K P := by
+  unfold f6DiagPoly f6K
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
+    Polynomial.eval_C, Polynomial.eval_X]
+  rw [cubic_eval_eq P hdeg a, cubic_eval_eq P hdeg (T - 2 * a)]
+  ring
+
+theorem f6DiagPoly_coeff_three (P : Polynomial ℤ) (T V : ℤ) :
+    (f6DiagPoly P T V).coeff 3 = 189 * (P.coeff 3) ^ 3 := by
+  unfold f6DiagPoly
+  rw [Polynomial.coeff_add, Polynomial.coeff_add, Polynomial.coeff_add,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X,
+    Polynomial.coeff_C]
+  norm_num
+
+theorem f6DiagPoly_natDegree_le (P : Polynomial ℤ) (T V : ℤ) :
+    (f6DiagPoly P T V).natDegree ≤ 3 := by
+  unfold f6DiagPoly
+  compute_degree
+
+theorem f6DiagPoly_ne_zero (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (T V : ℤ) :
+    f6DiagPoly P T V ≠ 0 := by
+  intro h
+  have ha : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have h3 : (f6DiagPoly P T V).coeff 3 = 0 := by rw [h]; simp
+  rw [f6DiagPoly_coeff_three] at h3
+  have hc : P.coeff 3 ^ 3 = 0 := by nlinarith [h3]
+  have hcube : P.coeff 3 ^ 3 = P.coeff 3 * P.coeff 3 * P.coeff 3 := by ring
+  rw [hcube] at hc
+  rcases mul_eq_zero.mp hc with h1 | h1
+  · rcases mul_eq_zero.mp h1 with h2 | h2
+    · exact ha h2
+    · exact ha h2
+  · exact ha h1
+
+/-- **At most three `a` make the pair degenerate**: the condition is a cubic in `a` with leading
+coefficient `189a₃³ ≠ 0`. -/
+theorem f6_deg_count_le_three (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (T V : ℤ) :
+    (A.filter (fun a : ℕ =>
+      27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+          - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0)).card ≤ 3 := by
+  classical
+  rw [card_filter_nat_eq_card_filter A (fun z : ℤ =>
+    27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval z P - Polynomial.eval (T - 2 * z) P)
+      - 2 * f6K P = 0)]
+  have hset : (castA A).filter (fun z : ℤ =>
+      27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval z P - Polynomial.eval (T - 2 * z) P)
+        - 2 * f6K P = 0)
+      = (castA A).filter (fun z : ℤ => (f6DiagPoly P T V).eval z = 0) := by
+    apply Finset.filter_congr
+    intro z _
+    rw [f6DiagPoly_eval P hdeg]
+  rw [hset]
+  exact le_trans (int_roots_card_le_natDegree _ (f6DiagPoly_ne_zero P hdeg T V) (castA A))
+    (f6DiagPoly_natDegree_le P T V)
+
+/-- **Coordinate cover for the `j ≠ k` subfamily**: with `p, q` the two further coordinates, every
+position is one of `j, k, p, q`. Proved by `decide` on the (closed) universal over `Fin 4`. Together
+with `2y_j + y_k = T` this pins `y_k`, so `y` is determined by `(y_j, y_p, y_q)` — which is what makes
+the slice inject into a `pairValueFibre`. -/
+theorem f6_otherPair_cover (j k p q : Fin 4) (hjk : j ≠ k) (hpq : p ≠ q) (hpj : p ≠ j)
+    (hpk : p ≠ k) (hqj : q ≠ j) (hqk : q ≠ k) :
+    ∀ m : Fin 4, m = j ∨ m = k ∨ m = p ∨ m = q := by
+  revert j k p q
+  decide
+
+/-- **`j ≠ k`: the equation pins `y_k`.** Two elements of the same `(i, j, k)` pattern with the same
+`x` and the same `y_j` have the same `y_k`. -/
+theorem f6_yk_determined (A : Finset ℕ) (P : Polynomial ℤ) (i j k : Fin 4)
+    {z z' : (Fin 4 → ℕ) × (Fin 4 → ℕ)}
+    (hz : z ∈ f6Bad A P i j k) (hz' : z' ∈ f6Bad A P i j k)
+    (hx : z.1 = z'.1) (hj : z.2 j = z'.2 j) :
+    z.2 k = z'.2 k := by
+  obtain ⟨-, hzeq⟩ := Finset.mem_filter.mp hz
+  obtain ⟨-, hz'eq⟩ := Finset.mem_filter.mp hz'
+  have hsum : (∑ m, (↑(z.1 m) : ℤ)) - (↑(z.1 i) : ℤ)
+      = (∑ m, (↑(z'.1 m) : ℤ)) - (↑(z'.1 i) : ℤ) := by rw [hx]
+  have hzj : ((z.2 j : ℕ) : ℤ) = ((z'.2 j : ℕ) : ℤ) := by rw [hj]
+  have hkey : 2 * ((z.2 j : ℕ) : ℤ) + ((z.2 k : ℕ) : ℤ)
+      = 2 * ((z'.2 j : ℕ) : ℤ) + ((z'.2 k : ℕ) : ℤ) := by
+    rw [← hzeq, ← hz'eq]
+    exact hsum
+  have hk : ((z.2 k : ℕ) : ℤ) = ((z'.2 k : ℕ) : ℤ) := by linarith [hkey, hzj]
+  exact_mod_cast hk
+
+/-- **`j = k`: the equation pins `y_j`.** Here it reads `3 y_j = Σx − x_i`. -/
+theorem f6_yj_determined_diag (A : Finset ℕ) (P : Polynomial ℤ) (i j : Fin 4)
+    {z z' : (Fin 4 → ℕ) × (Fin 4 → ℕ)}
+    (hz : z ∈ f6Bad A P i j j) (hz' : z' ∈ f6Bad A P i j j)
+    (hx : z.1 = z'.1) :
+    z.2 j = z'.2 j := by
+  obtain ⟨-, hzeq⟩ := Finset.mem_filter.mp hz
+  obtain ⟨-, hz'eq⟩ := Finset.mem_filter.mp hz'
+  have hsum : (∑ m, (↑(z.1 m) : ℤ)) - (↑(z.1 i) : ℤ)
+      = (∑ m, (↑(z'.1 m) : ℤ)) - (↑(z'.1 i) : ℤ) := by rw [hx]
+  have hkey : 2 * ((z.2 j : ℕ) : ℤ) + ((z.2 j : ℕ) : ℤ)
+      = 2 * ((z'.2 j : ℕ) : ℤ) + ((z'.2 j : ℕ) : ℤ) := by
+    rw [← hzeq, ← hz'eq]
+    exact hsum
+  have h3 : ((z.2 j : ℕ) : ℤ) = ((z'.2 j : ℕ) : ℤ) := by linarith [hkey]
+  exact_mod_cast h3
+
+/-- **The `j ≠ k` subfamily of `F6`**: each pattern costs `N⁴(9N + NF)`. -/
+theorem f6Bad_card_le_ne (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j k : Fin 4) (hjk : j ≠ k) :
+    (f6Bad A P i j k).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  classical
+  obtain ⟨p, q, hpq, hpj, hpk, hqj, hqk⟩ := exists_otherPair j k hjk
+  have hcover := f6_otherPair_cover j k p q hjk hpq hpj hpk hqj hqk
+  have hBc : (CubicSupport.D8.boxN A).card = A.card ^ 4 := boxN_card' A
+  have hmapsTo : ∀ z ∈ f6Bad A P i j k, z.1 ∈ CubicSupport.D8.boxN A := by
+    intro z hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hz
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hfib : ∀ x ∈ CubicSupport.D8.boxN A,
+      ((f6Bad A P i j k).filter (fun z => z.1 = x)).card ≤ 9 * A.card + A.card * F := by
+    intro x hx
+    have hTval : (∑ m, (↑(x m) : ℤ)) - (↑(x i) : ℤ)
+        = (∑ m, (↑(x m) : ℤ)) - (↑(x i) : ℤ) := rfl
+    set T : ℤ := (∑ m, (↑(x m) : ℤ)) - (↑(x i) : ℤ) with hT
+    set V : ℤ := ∑ m, Polynomial.eval ((x m : ℤ)) P with hV
+    have hmapsTo2 : ∀ z ∈ (f6Bad A P i j k).filter (fun z => z.1 = x), z.2 j ∈ A := by
+      intro z hz
+      obtain ⟨hzB, -⟩ := Finset.mem_filter.mp hz
+      obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+      have hz2 : z.2 ∈ CubicSupport.D8.boxN A :=
+        (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+      exact Fintype.mem_piFinset.mp hz2 j
+    rw [Finset.card_eq_sum_card_fiberwise hmapsTo2]
+    -- the slice bound
+    have hslice : ∀ a ∈ A,
+        (((f6Bad A P i j k).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card
+          ≤ (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+              - Polynomial.eval (T - 2 * (a : ℤ)) P)).card := by
+      intro a ha
+      have hmemOn : ∀ z ∈ ((f6Bad A P i j k).filter (fun z => z.1 = x)).filter
+            (fun z => z.2 j = a),
+          (z.2 p, z.2 q) ∈ pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+            - Polynomial.eval (T - 2 * (a : ℤ)) P) := by
+        intro z hz
+        obtain ⟨hzF, hzj⟩ := Finset.mem_filter.mp hz
+        obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzF
+        obtain ⟨hzcol, hzeq⟩ := Finset.mem_filter.mp hzB
+        obtain ⟨-, hzF0⟩ := Finset.mem_filter.mp hzcol
+        have hzbox : z.2 ∈ CubicSupport.D8.boxN A :=
+          (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+        have hzA : ∀ m : Fin 4, z.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hzbox m
+        -- `Σ P(z.2 ·) = V`, using `F0` and `z.1 = x`
+        have hF0 : (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) = V := by
+          have h1 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P)
+              = (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) := by
+            simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hzF0
+          have h2 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P) = V := by
+            rw [hzx]
+          linarith [h1, h2]
+        -- the equation pins `y_k`
+        have hzkv : Polynomial.eval ((z.2 k : ℕ) : ℤ) P
+            = Polynomial.eval (T - 2 * (a : ℤ)) P := by
+          have h1 : ((z.2 j : ℕ) : ℤ) = ((a : ℕ) : ℤ) := by rw [hzj]
+          have h2 : 2 * ((z.2 j : ℕ) : ℤ) + ((z.2 k : ℕ) : ℤ) = T := by
+            rw [← hzeq, hzx]
+          rw [h1] at h2
+          have h3 : ((z.2 k : ℕ) : ℤ) = T - 2 * (a : ℤ) := by linarith [h2]
+          rw [h3]
+        -- erase twice to isolate the pair
+        have herase1 : (∑ m ∈ ((Finset.univ : Finset (Fin 4)).erase j),
+            Polynomial.eval ((z.2 m : ℤ)) P) = V - Polynomial.eval ((z.2 j : ℤ)) P := by
+          have h := Finset.sum_erase_add (Finset.univ : Finset (Fin 4))
+            (fun m => Polynomial.eval ((z.2 m : ℤ)) P) (Finset.mem_univ j)
+          rw [hF0] at h
+          linarith [h]
+        have hkj : k ∈ (Finset.univ : Finset (Fin 4)).erase j := by
+          simp only [Finset.mem_erase, Finset.mem_univ, and_true]
+          exact hjk.symm
+        have herase2 : (∑ m ∈ (((Finset.univ : Finset (Fin 4)).erase j).erase k),
+            Polynomial.eval ((z.2 m : ℤ)) P)
+            = V - Polynomial.eval ((z.2 j : ℤ)) P - Polynomial.eval ((z.2 k : ℤ)) P := by
+          have h := Finset.sum_erase_add ((Finset.univ : Finset (Fin 4)).erase j)
+            (fun m => Polynomial.eval ((z.2 m : ℤ)) P) hkj
+          rw [herase1] at h
+          linarith [h]
+        have hset2 : (((Finset.univ : Finset (Fin 4)).erase j).erase k)
+            = ({p, q} : Finset (Fin 4)) := by
+          ext m
+          simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
+            Finset.mem_univ, and_true, true_and]
+          constructor
+          · rintro ⟨hmk, hmj⟩
+            rcases hcover m with h | h | h | h
+            · exact absurd h hmj
+            · exact absurd h hmk
+            · exact Or.inl h
+            · exact Or.inr h
+          · rintro (rfl | rfl)
+            · exact ⟨hpk, hpj⟩
+            · exact ⟨hqk, hqj⟩
+        have hpair : Polynomial.eval ((z.2 p : ℤ)) P + Polynomial.eval ((z.2 q : ℤ)) P
+            = V - Polynomial.eval ((z.2 j : ℤ)) P - Polynomial.eval ((z.2 k : ℤ)) P := by
+          have h := herase2
+          rw [hset2, Finset.sum_pair hpq] at h
+          linarith [h]
+        refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA p, hzA q⟩, ?_⟩
+        have hzj' : Polynomial.eval ((z.2 j : ℤ)) P = Polynomial.eval ((a : ℤ)) P := by rw [hzj]
+        rw [hzj', hzkv] at hpair
+        linarith [hpair]
+      have hinjOn : ∀ z ∈ ((f6Bad A P i j k).filter (fun z => z.1 = x)).filter
+            (fun z => z.2 j = a),
+          ∀ z' ∈ ((f6Bad A P i j k).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a),
+          (z.2 p, z.2 q) = (z'.2 p, z'.2 q) → z = z' := by
+        intro z hz z' hz' hpair
+        have hzB : z ∈ f6Bad A P i j k := (Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).1
+        have hzB' : z' ∈ f6Bad A P i j k :=
+          (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).1
+        have hx1 : z.1 = z'.1 := by
+          rw [(Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).2,
+            (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).2]
+        have hj1 : z.2 j = z'.2 j := by
+          rw [(Finset.mem_filter.mp hz).2, (Finset.mem_filter.mp hz').2]
+        have hk1 : z.2 k = z'.2 k := f6_yk_determined A P i j k hzB hzB' hx1 hj1
+        have hp1 : z.2 p = z'.2 p := by
+          have := congrArg Prod.fst hpair
+          simpa using this
+        have hq1 : z.2 q = z'.2 q := by
+          have := congrArg Prod.snd hpair
+          simpa using this
+        have hy : z.2 = z'.2 := by
+          funext m
+          rcases hcover m with h | h | h | h
+          · rw [h]; exact hj1
+          · rw [h]; exact hk1
+          · rw [h]; exact hp1
+          · rw [h]; exact hq1
+        exact Prod.ext hx1 hy
+      exact Finset.card_le_card_of_injOn (fun z => (z.2 p, z.2 q)) hmemOn hinjOn
+    -- degenerate split of the sum over `a`
+    set Dg : Finset ℕ := A.filter (fun a : ℕ =>
+      27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+        - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0) with hDg
+    have hDgc : Dg.card ≤ 3 := f6_deg_count_le_three A P hdeg T V
+    have hunion : A = Dg ∪ A.filter (fun a : ℕ =>
+        ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+          - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0)) := by
+      rw [hDg]
+      ext a
+      simp only [Finset.mem_union, Finset.mem_filter]
+      tauto
+    have hdisj : Disjoint Dg (A.filter (fun a : ℕ =>
+        ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+          - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0))) := by
+      rw [Finset.disjoint_left]
+      intro a h1 h2
+      exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+    calc ∑ a ∈ A, (((f6Bad A P i j k).filter (fun z => z.1 = x)).filter
+            (fun z => z.2 j = a)).card
+        ≤ ∑ a ∈ A, (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+            - Polynomial.eval (T - 2 * (a : ℤ)) P)).card := Finset.sum_le_sum hslice
+      _ = ∑ a ∈ Dg, (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+              - Polynomial.eval (T - 2 * (a : ℤ)) P)).card
+            + ∑ a ∈ A.filter (fun a : ℕ =>
+                ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                  - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0)),
+                (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+                  - Polynomial.eval (T - 2 * (a : ℤ)) P)).card := by
+          rw [← Finset.sum_union hdisj, ← hunion]
+      _ ≤ ∑ _a ∈ Dg, (3 * A.card)
+            + ∑ _a ∈ A.filter (fun a : ℕ =>
+                ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                  - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0)), F := by
+          refine add_le_add ?_ ?_
+          · refine Finset.sum_le_sum (fun a ha => ?_)
+            exact pairValueFibre_card_le_three_mul A P hdeg _
+          · refine Finset.sum_le_sum (fun a ha => ?_)
+            exact hF _ (Finset.mem_filter.mp ha).2
+      _ = Dg.card * (3 * A.card) + (A.filter (fun a : ℕ =>
+              ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0))).card * F := by
+          rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+      _ ≤ 3 * (3 * A.card) + A.card * F := by
+          have h2 : (A.filter (fun a : ℕ =>
+              ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                - Polynomial.eval (T - 2 * (a : ℤ)) P) - 2 * f6K P = 0))).card ≤ A.card :=
+            Finset.card_le_card (Finset.filter_subset _ _)
+          have h3 : (3 * A.card) ≥ 0 := Nat.zero_le _
+          nlinarith [hDgc, h2, h3]
+      _ = 9 * A.card + A.card * F := by ring
+  calc ∑ x ∈ CubicSupport.D8.boxN A,
+        ((f6Bad A P i j k).filter (fun z => z.1 = x)).card
+      ≤ ∑ _x ∈ CubicSupport.D8.boxN A, (9 * A.card + A.card * F) := Finset.sum_le_sum hfib
+    _ = (CubicSupport.D8.boxN A).card * (9 * A.card + A.card * F) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 4 * (9 * A.card + A.card * F) := by rw [hBc]
+
+/-- The pair-degeneracy quadratic-cubic: `27a₃²(c − P(w)) − 2K` as a polynomial in `w`. -/
+noncomputable def f6PairPoly (P : Polynomial ℤ) (c : ℤ) : Polynomial ℤ :=
+  Polynomial.C (27 * (P.coeff 3) ^ 2) * (Polynomial.C c - P) - Polynomial.C (2 * f6K P)
+
+theorem f6PairPoly_eval (P : Polynomial ℤ) (c z : ℤ) :
+    (f6PairPoly P c).eval z = 27 * (P.coeff 3) ^ 2 * (c - Polynomial.eval z P) - 2 * f6K P := by
+  unfold f6PairPoly
+  simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C]
+
+theorem f6PairPoly_natDegree_le (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c : ℤ) :
+    (f6PairPoly P c).natDegree ≤ 3 := by
+  have h1 : (Polynomial.C c - P : Polynomial ℤ).natDegree ≤ 3 := by
+    refine le_trans (Polynomial.natDegree_sub_le _ _) ?_
+    rw [max_le_iff]
+    exact ⟨by compute_degree; norm_num, le_of_eq hdeg⟩
+  have h2 : (Polynomial.C (27 * (P.coeff 3) ^ 2) * (Polynomial.C c - P)).natDegree ≤ 3 :=
+    le_trans (Polynomial.natDegree_C_mul_le _ _) h1
+  unfold f6PairPoly
+  refine le_trans (Polynomial.natDegree_sub_le _ _) ?_
+  rw [max_le_iff]
+  exact ⟨h2, by compute_degree; norm_num⟩
+
+theorem f6PairPoly_ne_zero (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c : ℤ) :
+    f6PairPoly P c ≠ 0 := by
+  intro h
+  have ha : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have h3 : (f6PairPoly P c).coeff 3 = 0 := by rw [h]; simp
+  unfold f6PairPoly at h3
+  rw [Polynomial.coeff_sub, Polynomial.coeff_C_mul, Polynomial.coeff_sub,
+    Polynomial.coeff_C, Polynomial.coeff_C] at h3
+  simp only [show (3 : ℕ) ≠ 0 by norm_num, if_false, sub_zero, zero_sub] at h3
+  have hc : -27 * P.coeff 3 ^ 3 = 0 := by linarith [h3]
+  have hcube : P.coeff 3 ^ 3 = P.coeff 3 * P.coeff 3 * P.coeff 3 := by ring
+  rw [hcube] at hc
+  have hcc : P.coeff 3 * P.coeff 3 * P.coeff 3 = 0 := by linarith [hc]
+  rcases mul_eq_zero.mp hcc with h1 | h1
+  · rcases mul_eq_zero.mp h1 with h2 | h2
+    · exact ha h2
+    · exact ha h2
+  · exact ha h1
+
+/-- **At most three `w`** make the pair degenerate at `c − P(w)`. -/
+theorem f6_pair_deg_count_le_three (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (c : ℤ) :
+    (A.filter (fun w : ℕ => 27 * (P.coeff 3) ^ 2 * (c - Polynomial.eval ((w : ℤ)) P)
+      - 2 * f6K P = 0)).card ≤ 3 := by
+  classical
+  rw [card_filter_nat_eq_card_filter A (fun z : ℤ =>
+    27 * (P.coeff 3) ^ 2 * (c - Polynomial.eval z P) - 2 * f6K P = 0)]
+  have hset : (castA A).filter (fun z : ℤ =>
+      27 * (P.coeff 3) ^ 2 * (c - Polynomial.eval z P) - 2 * f6K P = 0)
+      = (castA A).filter (fun z : ℤ => (f6PairPoly P c).eval z = 0) := by
+    apply Finset.filter_congr
+    intro z _
+    rw [f6PairPoly_eval]
+  rw [hset]
+  exact le_trans (int_roots_card_le_natDegree _ (f6PairPoly_ne_zero P hdeg c) (castA A))
+    (f6PairPoly_natDegree_le P hdeg c)
+
+/-- For each `j` there are three further coordinates, distinct from each other and from `j`. -/
+theorem exists_otherThree (j : Fin 4) :
+    ∃ p q r : Fin 4, p ≠ q ∧ p ≠ r ∧ q ≠ r ∧ p ≠ j ∧ q ≠ j ∧ r ≠ j := by
+  revert j
+  decide
+
+/-- **Coordinate cover for the `j = k` subfamily**: every position is `j` or one of `p, q, r`. -/
+theorem f6_otherThree_cover (j p q r : Fin 4) (hpq : p ≠ q) (hpr : p ≠ r) (hqr : q ≠ r)
+    (hpj : p ≠ j) (hqj : q ≠ j) (hrj : r ≠ j) :
+    ∀ m : Fin 4, m = j ∨ m = p ∨ m = q ∨ m = r := by
+  revert j p q r
+  decide
+
+/-- **At most one `a` satisfies `3a = T`** — no division needed, just cancellation. -/
+theorem f6_thrice_card_le_one (A : Finset ℕ) (T : ℤ) :
+    (A.filter (fun a : ℕ => 3 * ((a : ℤ)) = T)).card ≤ 1 := by
+  rw [Finset.card_le_one]
+  intro a ha b hb
+  have h1 : 3 * ((a : ℤ)) = T := (Finset.mem_filter.mp ha).2
+  have h2 : 3 * ((b : ℤ)) = T := (Finset.mem_filter.mp hb).2
+  have h3 : ((a : ℤ)) = ((b : ℤ)) := by linarith [h1, h2]
+  exact_mod_cast h3
+
+/-- **The `j = k` subfamily of `F6`**: each pattern costs `N⁴(9N + NF)`. Here the equation reads
+`3y_j = T`, so at most one `y_j` is possible; then one of the three further coordinates is fixed and
+the remaining pair is a `pairValueFibre` at `V − P(y_j) − P(w)`. -/
+theorem f6Bad_card_le_eq (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4) :
+    (f6Bad A P i j j).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  classical
+  obtain ⟨p, q, r, hpq, hpr, hqr, hpj, hqj, hrj⟩ := exists_otherThree j
+  have hcover := f6_otherThree_cover j p q r hpq hpr hqr hpj hqj hrj
+  have hBc : (CubicSupport.D8.boxN A).card = A.card ^ 4 := boxN_card' A
+  have hmapsTo : ∀ z ∈ f6Bad A P i j j, z.1 ∈ CubicSupport.D8.boxN A := by
+    intro z hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hz
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hfib : ∀ x ∈ CubicSupport.D8.boxN A,
+      ((f6Bad A P i j j).filter (fun z => z.1 = x)).card ≤ 9 * A.card + A.card * F := by
+    intro x hx
+    set T : ℤ := (∑ m, (↑(x m) : ℤ)) - (↑(x i) : ℤ) with hT
+    set V : ℤ := ∑ m, Polynomial.eval ((x m : ℤ)) P with hV
+    have hbox : ∀ z ∈ (f6Bad A P i j j).filter (fun z => z.1 = x), z.2 ∈ CubicSupport.D8.boxN A := by
+      intro z hz
+      obtain ⟨hzB, -⟩ := Finset.mem_filter.mp hz
+      obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+      exact (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+    have hmapsTo2 : ∀ z ∈ (f6Bad A P i j j).filter (fun z => z.1 = x), z.2 j ∈ A := by
+      intro z hz
+      exact Fintype.mem_piFinset.mp (hbox z hz) j
+    rw [Finset.card_eq_sum_card_fiberwise hmapsTo2]
+    -- slices with `3a ≠ T` are empty
+    have hzero : ∀ a ∈ A, ¬ (3 * ((a : ℤ)) = T) →
+        (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card = 0 := by
+      intro a ha hne
+      by_contra hne0
+      have hpos : 0 < (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter
+          (fun z => z.2 j = a)).card := Nat.pos_of_ne_zero hne0
+      rw [Finset.card_pos] at hpos
+      obtain ⟨z, hz⟩ := hpos
+      obtain ⟨hzF, hzj⟩ := Finset.mem_filter.mp hz
+      obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzF
+      obtain ⟨-, hzeq⟩ := Finset.mem_filter.mp hzB
+      have h2 : 2 * ((z.2 j : ℕ) : ℤ) + ((z.2 j : ℕ) : ℤ) = T := by
+        rw [← hzeq, hzx]
+      rw [show ((z.2 j : ℕ) : ℤ) = ((a : ℕ) : ℤ) by rw [hzj]] at h2
+      exact hne (by linarith [h2])
+    -- the surviving slice
+    have hslice_a : ∀ a ∈ A, 3 * ((a : ℤ)) = T →
+        (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card
+          ≤ 9 * A.card + A.card * F := by
+      intro a ha h3a
+      set Sa := ((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a) with hSa
+      have hmapsTo3 : ∀ z ∈ Sa, z.2 p ∈ A := by
+        intro z hz
+        obtain ⟨hzF, -⟩ := Finset.mem_filter.mp hz
+        exact Fintype.mem_piFinset.mp (hbox z hzF) p
+      rw [Finset.card_eq_sum_card_fiberwise hmapsTo3]
+      have hslice2 : ∀ w ∈ A, (Sa.filter (fun z => z.2 p = w)).card
+          ≤ (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+              - Polynomial.eval ((w : ℤ)) P)).card := by
+        intro w hw
+        have hmemOn : ∀ z ∈ Sa.filter (fun z => z.2 p = w),
+            (z.2 q, z.2 r) ∈ pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+              - Polynomial.eval ((w : ℤ)) P) := by
+          intro z hz
+          obtain ⟨hzS, hzp⟩ := Finset.mem_filter.mp hz
+          obtain ⟨hzF, hzj⟩ := Finset.mem_filter.mp hzS
+          obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzF
+          obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+          obtain ⟨-, hzF0⟩ := Finset.mem_filter.mp hzcol
+          have hzA : ∀ m : Fin 4, z.2 m ∈ A :=
+            fun m => Fintype.mem_piFinset.mp (hbox z hzF) m
+          have hF0 : (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) = V := by
+            have h1 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P)
+                = (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) := by
+              simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hzF0
+            have h2 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P) = V := by
+              rw [hzx]
+            linarith [h1, h2]
+          have herase1 : (∑ m ∈ ((Finset.univ : Finset (Fin 4)).erase j),
+              Polynomial.eval ((z.2 m : ℤ)) P) = V - Polynomial.eval ((a : ℤ)) P := by
+            have h := Finset.sum_erase_add (Finset.univ : Finset (Fin 4))
+              (fun m => Polynomial.eval ((z.2 m : ℤ)) P) (Finset.mem_univ j)
+            rw [hF0] at h
+            rw [show Polynomial.eval ((z.2 j : ℤ)) P = Polynomial.eval ((a : ℤ)) P by rw [hzj]] at h
+            linarith [h]
+          have hpj' : p ∈ (Finset.univ : Finset (Fin 4)).erase j := by
+            simp only [Finset.mem_erase, Finset.mem_univ, and_true]
+            exact hpj
+          have herase2 : (∑ m ∈ (((Finset.univ : Finset (Fin 4)).erase j).erase p),
+              Polynomial.eval ((z.2 m : ℤ)) P)
+              = V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval ((w : ℤ)) P := by
+            have h := Finset.sum_erase_add ((Finset.univ : Finset (Fin 4)).erase j)
+              (fun m => Polynomial.eval ((z.2 m : ℤ)) P) hpj'
+            rw [herase1] at h
+            rw [show Polynomial.eval ((z.2 p : ℤ)) P = Polynomial.eval ((w : ℤ)) P by rw [hzp]] at h
+            linarith [h]
+          have hset2 : (((Finset.univ : Finset (Fin 4)).erase j).erase p)
+              = ({q, r} : Finset (Fin 4)) := by
+            ext m
+            simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
+              Finset.mem_univ, and_true, true_and]
+            constructor
+            · rintro ⟨hmp, hmj⟩
+              rcases hcover m with h | h | h | h
+              · exact absurd h hmj
+              · exact absurd h hmp
+              · exact Or.inl h
+              · exact Or.inr h
+            · rintro (rfl | rfl)
+              · exact ⟨hpq.symm, hqj⟩
+              · exact ⟨hpr.symm, hrj⟩
+          have hpair : Polynomial.eval ((z.2 q : ℤ)) P + Polynomial.eval ((z.2 r : ℤ)) P
+              = V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval ((w : ℤ)) P := by
+            have h := herase2
+            rw [hset2, Finset.sum_pair hqr] at h
+            linarith [h]
+          exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA q, hzA r⟩, hpair⟩
+        have hinjOn : ∀ z ∈ Sa.filter (fun z => z.2 p = w),
+            ∀ z' ∈ Sa.filter (fun z => z.2 p = w),
+            (z.2 q, z.2 r) = (z'.2 q, z'.2 r) → z = z' := by
+          intro z hz z' hz' hpair
+          have hzB : z ∈ f6Bad A P i j j :=
+            (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).1).1
+          have hzB' : z' ∈ f6Bad A P i j j :=
+            (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).1).1
+          have hx1 : z.1 = z'.1 := by
+            rw [(Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).1).2,
+              (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).1).2]
+          have hj1 : z.2 j = z'.2 j := f6_yj_determined_diag A P i j hzB hzB' hx1
+          have hp1 : z.2 p = z'.2 p := by
+            rw [(Finset.mem_filter.mp hz).2, (Finset.mem_filter.mp hz').2]
+          have hq1 : z.2 q = z'.2 q := by
+            have := congrArg Prod.fst hpair
+            simpa using this
+          have hr1 : z.2 r = z'.2 r := by
+            have := congrArg Prod.snd hpair
+            simpa using this
+          have hy : z.2 = z'.2 := by
+            funext m
+            rcases hcover m with h | h | h | h
+            · rw [h]; exact hj1
+            · rw [h]; exact hp1
+            · rw [h]; exact hq1
+            · rw [h]; exact hr1
+          exact Prod.ext hx1 hy
+        exact Finset.card_le_card_of_injOn (fun z => (z.2 q, z.2 r)) hmemOn hinjOn
+      set Dg : Finset ℕ := A.filter (fun w : ℕ =>
+        27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+          - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0) with hDg
+      have hDgc : Dg.card ≤ 3 := f6_pair_deg_count_le_three A P hdeg (V - Polynomial.eval ((a : ℤ)) P)
+      have hunion : A = Dg ∪ A.filter (fun w : ℕ =>
+          ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+            - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0)) := by
+        rw [hDg]
+        ext w
+        simp only [Finset.mem_union, Finset.mem_filter]
+        tauto
+      have hdisj : Disjoint Dg (A.filter (fun w : ℕ =>
+          ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+            - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0))) := by
+        rw [Finset.disjoint_left]
+        intro w h1 h2
+        exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+      calc ∑ w ∈ A, (Sa.filter (fun z => z.2 p = w)).card
+          ≤ ∑ w ∈ A, (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+              - Polynomial.eval ((w : ℤ)) P)).card := Finset.sum_le_sum hslice2
+        _ = ∑ w ∈ Dg, (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+                - Polynomial.eval ((w : ℤ)) P)).card
+              + ∑ w ∈ A.filter (fun w : ℕ =>
+                  ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                    - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0)),
+                  (pairValueFibre A P (V - Polynomial.eval ((a : ℤ)) P
+                    - Polynomial.eval ((w : ℤ)) P)).card := by
+            rw [← Finset.sum_union hdisj, ← hunion]
+        _ ≤ ∑ _w ∈ Dg, (3 * A.card)
+              + ∑ _w ∈ A.filter (fun w : ℕ =>
+                  ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                    - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0)), F := by
+            refine add_le_add ?_ ?_
+            · refine Finset.sum_le_sum (fun w hw => ?_)
+              exact pairValueFibre_card_le_three_mul A P hdeg _
+            · refine Finset.sum_le_sum (fun w hw => ?_)
+              exact hF _ (Finset.mem_filter.mp hw).2
+        _ = Dg.card * (3 * A.card) + (A.filter (fun w : ℕ =>
+                ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                  - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0))).card * F := by
+            rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+        _ ≤ 3 * (3 * A.card) + A.card * F := by
+            have h2 : (A.filter (fun w : ℕ =>
+                ¬ (27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((a : ℤ)) P
+                  - Polynomial.eval ((w : ℤ)) P) - 2 * f6K P = 0))).card ≤ A.card :=
+              Finset.card_le_card (Finset.filter_subset _ _)
+            have h3 : (3 * A.card) ≥ 0 := Nat.zero_le _
+            nlinarith [hDgc, h2, h3]
+        _ = 9 * A.card + A.card * F := by ring
+    -- only one `a` survives
+    have hsum_eq : (∑ a ∈ A.filter (fun a : ℕ => 3 * ((a : ℤ)) = T),
+          (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card)
+        = ∑ a ∈ A,
+          (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card := by
+      rw [Finset.sum_filter]
+      refine Finset.sum_congr rfl (fun a ha => ?_)
+      by_cases h : 3 * ((a : ℤ)) = T
+      · simp only [h, if_true]
+      · simp only [h, if_false, hzero a ha h]
+    calc ∑ a ∈ A, (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter
+            (fun z => z.2 j = a)).card
+        = ∑ a ∈ A.filter (fun a : ℕ => 3 * ((a : ℤ)) = T),
+            (((f6Bad A P i j j).filter (fun z => z.1 = x)).filter (fun z => z.2 j = a)).card :=
+          hsum_eq.symm
+      _ ≤ ∑ _a ∈ A.filter (fun a : ℕ => 3 * ((a : ℤ)) = T), (9 * A.card + A.card * F) :=
+          Finset.sum_le_sum (fun a ha =>
+            hslice_a a (Finset.mem_filter.mp ha).1 (Finset.mem_filter.mp ha).2)
+      _ = (A.filter (fun a : ℕ => 3 * ((a : ℤ)) = T)).card
+            * (9 * A.card + A.card * F) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ ≤ 1 * (9 * A.card + A.card * F) := by
+          exact Nat.mul_le_mul_right _ (f6_thrice_card_le_one A T)
+      _ = 9 * A.card + A.card * F := by ring
+  calc ∑ x ∈ CubicSupport.D8.boxN A,
+        ((f6Bad A P i j j).filter (fun z => z.1 = x)).card
+      ≤ ∑ _x ∈ CubicSupport.D8.boxN A, (9 * A.card + A.card * F) := Finset.sum_le_sum hfib
+    _ = (CubicSupport.D8.boxN A).card * (9 * A.card + A.card * F) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 4 * (9 * A.card + A.card * F) := by rw [hBc]
+
+/-- `F0` is symmetric in the two quadruples. -/
+theorem f6_F0_symm (P : Polynomial ℤ) (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) :
+    CubicSupport.D8.F0 P q ↔ CubicSupport.D8.F0 P (q.2, q.1) := by
+  simp only [CubicSupport.D8.F0, CubicSupport.D8.psum]
+  exact ⟨fun h => h.symm, fun h => h.symm⟩
+
+/-- **The two halves of `F6` have the same count**: swapping the two quadruples exchanges `f6Bad`
+and `f6BadR`, and `F0` is symmetric. -/
+theorem f6BadR_card_eq (A : Finset ℕ) (P : Polynomial ℤ) (i j k : Fin 4) :
+    (f6BadR A P i j k).card = (f6Bad A P i j k).card := by
+  classical
+  have hinj : ∀ a ∈ f6BadR A P i j k, ∀ b ∈ f6BadR A P i j k,
+      (a.2, a.1) = (b.2, b.1) → a = b := by
+    intro a _ b _ h
+    exact Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)
+  have hinj' : ∀ a ∈ f6Bad A P i j k, ∀ b ∈ f6Bad A P i j k,
+      (a.2, a.1) = (b.2, b.1) → a = b := by
+    intro a _ b _ h
+    exact Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)
+  have hmem1 : ∀ q ∈ f6BadR A P i j k, (q.2, q.1) ∈ f6Bad A P i j k := by
+    intro q hq
+    obtain ⟨hqcol, hqeq⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hqbox, hqF0⟩ := Finset.mem_filter.mp hqcol
+    have hbox' : (q.2, q.1) ∈ CubicSupport.D8.boxN A ×ˢ CubicSupport.D8.boxN A :=
+      Finset.mem_product.mpr
+        ⟨(Finset.mem_product.mp hqbox).2, (Finset.mem_product.mp hqbox).1⟩
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr ⟨hbox', (f6_F0_symm P q).mp hqF0⟩, hqeq⟩
+  have hmem2 : ∀ q ∈ f6Bad A P i j k, (q.2, q.1) ∈ f6BadR A P i j k := by
+    intro q hq
+    obtain ⟨hqcol, hqeq⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hqbox, hqF0⟩ := Finset.mem_filter.mp hqcol
+    have hbox' : (q.2, q.1) ∈ CubicSupport.D8.boxN A ×ˢ CubicSupport.D8.boxN A :=
+      Finset.mem_product.mpr
+        ⟨(Finset.mem_product.mp hqbox).2, (Finset.mem_product.mp hqbox).1⟩
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr ⟨hbox', (f6_F0_symm P q).mp hqF0⟩, hqeq⟩
+  exact le_antisymm
+    (Finset.card_le_card_of_injOn (fun q => (q.2, q.1)) hmem1 hinj)
+    (Finset.card_le_card_of_injOn (fun q => (q.2, q.1)) hmem2 hinj')
+
+theorem f6BadR_card_le_ne (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j k : Fin 4) (hjk : j ≠ k) :
+    (f6BadR A P i j k).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  rw [f6BadR_card_eq A P i j k]
+  exact f6Bad_card_le_ne A P hdeg F hF i j k hjk
+
+theorem f6BadR_card_le_eq (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4) :
+    (f6BadR A P i j j).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  rw [f6BadR_card_eq A P i j j]
+  exact f6Bad_card_le_eq A P hdeg F hF i j
+
+/-- **Every `F6` pattern of the first half costs `N⁴(9N + NF)`.** -/
+theorem f6Bad_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j k : Fin 4) :
+    (f6Bad A P i j k).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  by_cases h : j = k
+  · subst h
+    exact f6Bad_card_le_eq A P hdeg F hF i j
+  · exact f6Bad_card_le_ne A P hdeg F hF i j k h
+
+/-- **Every `F6` pattern of the second (symmetric) half costs `N⁴(9N + NF)`.** -/
+theorem f6BadR_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F)
+    (i j k : Fin 4) :
+    (f6BadR A P i j k).card ≤ A.card ^ 4 * (9 * A.card + A.card * F) := by
+  by_cases h : j = k
+  · subst h
+    exact f6BadR_card_le_eq A P hdeg F hF i j
+  · exact f6BadR_card_le_ne A P hdeg F hF i j k h
+
+/-- **The `F6` row, assembled**: the `128` patterns give `128·N⁴(9N + NF)`. -/
+theorem violF6_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, 27 * (P.coeff 3) ^ 2 * t - 2 * f6K P ≠ 0 →
+      (pairValueFibre A P t).card ≤ F) :
+    (CubicSupport.D8.violF6 A P).card
+      ≤ 128 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+  classical
+  have hcard64 : ((Finset.univ.product Finset.univ).product Finset.univ :
+      Finset ((Fin 4 × Fin 4) × Fin 4)).card = 64 := by
+    simp [Finset.card_product, Fintype.card_prod, Fintype.card_fin]
+  have h1 : (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+        (f6Bad A P t.1.1 t.1.2 t.2).card)
+      ≤ 64 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+    calc ∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+          (f6Bad A P t.1.1 t.1.2 t.2).card
+        ≤ ∑ _t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (A.card ^ 4 * (9 * A.card + A.card * F)) :=
+          Finset.sum_le_sum (fun t _ => f6Bad_card_le A P hdeg F hF t.1.1 t.1.2 t.2)
+      _ = ((Finset.univ.product Finset.univ).product Finset.univ).card
+            * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ = 64 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by rw [hcard64]
+  have h2 : (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+        (f6BadR A P t.1.1 t.1.2 t.2).card)
+      ≤ 64 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+    calc ∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+          (f6BadR A P t.1.1 t.1.2 t.2).card
+        ≤ ∑ _t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (A.card ^ 4 * (9 * A.card + A.card * F)) :=
+          Finset.sum_le_sum (fun t _ => f6BadR_card_le A P hdeg F hF t.1.1 t.1.2 t.2)
+      _ = ((Finset.univ.product Finset.univ).product Finset.univ).card
+            * (A.card ^ 4 * (9 * A.card + A.card * F)) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ = 64 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by rw [hcard64]
+  calc (CubicSupport.D8.violF6 A P).card
+      ≤ (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (f6Bad A P t.1.1 t.1.2 t.2).card)
+        + (∑ t ∈ (Finset.univ.product Finset.univ).product Finset.univ,
+            (f6BadR A P t.1.1 t.1.2 t.2).card) := violF6_card_le_sum A P
+    _ ≤ 64 * (A.card ^ 4 * (9 * A.card + A.card * F))
+        + 64 * (A.card ^ 4 * (9 * A.card + A.card * F)) := Nat.add_le_add h1 h2
+    _ = 128 * (A.card ^ 4 * (9 * A.card + A.card * F)) := by ring
+
+/-- **A cubic is bounded by `B·M³` on `Icc 1 M`.** -/
+theorem f6_cubic_abs_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    {M : ℕ} (hM1 : 1 ≤ M) (hA : A ⊆ Finset.Icc 1 M) {u : ℕ} (hu : u ∈ A) :
+    |Polynomial.eval ((u : ℤ)) P|
+      ≤ (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) * (M : ℤ) ^ 3 := by
+  have hb := hA hu
+  have h1 : (1 : ℤ) ≤ (u : ℤ) := by
+    have h := (Finset.mem_Icc.mp hb).1
+    exact_mod_cast h
+  have h2 : (u : ℤ) ≤ (M : ℤ) := by
+    have h := (Finset.mem_Icc.mp hb).2
+    exact_mod_cast h
+  have hM1Z : (1 : ℤ) ≤ (M : ℤ) := by exact_mod_cast hM1
+  have hupos : (0 : ℤ) ≤ (u : ℤ) := by linarith
+  have hMpos : (0 : ℤ) ≤ (M : ℤ) := by linarith
+  have hM2ge : (1 : ℤ) ≤ (M : ℤ) ^ 2 := by
+    have hs : (0 : ℤ) ≤ ((M : ℤ) - 1) ^ 2 := sq_nonneg _
+    nlinarith [hM1Z, hs]
+  have hM3ge : (1 : ℤ) ≤ (M : ℤ) ^ 3 := by
+    have hs : (0 : ℤ) ≤ ((M : ℤ) - 1) ^ 2 := sq_nonneg _
+    nlinarith [hM1Z, hs]
+  have hMM2 : (M : ℤ) ≤ (M : ℤ) ^ 2 := by
+    have h : (M : ℤ) ^ 2 = (M : ℤ) * (M : ℤ) := by ring
+    rw [h]
+    exact le_mul_of_one_le_right hMpos hM1Z
+  have hMM3 : (M : ℤ) ≤ (M : ℤ) ^ 3 := by
+    have h : (M : ℤ) ^ 3 = (M : ℤ) * (M : ℤ) ^ 2 := by ring
+    rw [h]
+    exact le_mul_of_one_le_right hMpos hM2ge
+  have hpow3 : |(u : ℤ) ^ 3| ≤ (M : ℤ) ^ 3 := by
+    rw [abs_of_nonneg (by positivity)]
+    exact pow_le_pow_left₀ hupos h2 3
+  have hM23 : (M : ℤ) ^ 2 ≤ (M : ℤ) ^ 3 := by
+    have h : (M : ℤ) ^ 3 = (M : ℤ) ^ 2 * (M : ℤ) := by ring
+    rw [h]
+    exact le_mul_of_one_le_right (by positivity) hM1Z
+  have hpow2 : |(u : ℤ) ^ 2| ≤ (M : ℤ) ^ 3 := by
+    rw [abs_of_nonneg (by positivity)]
+    exact le_trans (pow_le_pow_left₀ hupos h2 2) hM23
+  have hpow1 : |(u : ℤ)| ≤ (M : ℤ) ^ 3 := by
+    rw [abs_of_nonneg hupos]
+    exact le_trans h2 hMM3
+  have absadd : ∀ a b : ℤ, |a + b| ≤ |a| + |b| := by
+    intro a b
+    rw [abs_le]
+    exact ⟨by linarith [neg_abs_le a, neg_abs_le b],
+      by linarith [le_abs_self a, le_abs_self b]⟩
+  rw [cubic_eval_eq P hdeg ((u : ℤ))]
+  have t3 : |P.coeff 3 * (u : ℤ) ^ 3| ≤ |P.coeff 3| * (M : ℤ) ^ 3 := by
+    rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left hpow3 (abs_nonneg _)
+  have t2 : |P.coeff 2 * (u : ℤ) ^ 2| ≤ |P.coeff 2| * (M : ℤ) ^ 3 := by
+    rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left hpow2 (abs_nonneg _)
+  have t1 : |P.coeff 1 * (u : ℤ)| ≤ |P.coeff 1| * (M : ℤ) ^ 3 := by
+    rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left hpow1 (abs_nonneg _)
+  have t0 : |P.coeff 0| ≤ |P.coeff 0| * (M : ℤ) ^ 3 :=
+    le_mul_of_one_le_right (abs_nonneg _) hM3ge
+  have e1 : |P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2|
+      ≤ |P.coeff 3| * (M : ℤ) ^ 3 + |P.coeff 2| * (M : ℤ) ^ 3 := by
+    have := absadd (P.coeff 3 * (u : ℤ) ^ 3) (P.coeff 2 * (u : ℤ) ^ 2)
+    linarith [this, t3, t2]
+  have e2 : |P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2 + P.coeff 1 * (u : ℤ)|
+      ≤ |P.coeff 3| * (M : ℤ) ^ 3 + |P.coeff 2| * (M : ℤ) ^ 3 + |P.coeff 1| * (M : ℤ) ^ 3 := by
+    have := absadd (P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2) (P.coeff 1 * (u : ℤ))
+    linarith [this, e1, t1]
+  have e3 : |P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2 + P.coeff 1 * (u : ℤ) + P.coeff 0|
+      ≤ |P.coeff 3| * (M : ℤ) ^ 3 + |P.coeff 2| * (M : ℤ) ^ 3 + |P.coeff 1| * (M : ℤ) ^ 3
+        + |P.coeff 0| * (M : ℤ) ^ 3 := by
+    have := absadd (P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2 + P.coeff 1 * (u : ℤ))
+      (P.coeff 0)
+    linarith [this, e2, t0]
+  calc |P.coeff 3 * (u : ℤ) ^ 3 + P.coeff 2 * (u : ℤ) ^ 2 + P.coeff 1 * (u : ℤ) + P.coeff 0|
+      ≤ |P.coeff 3| * (M : ℤ) ^ 3 + |P.coeff 2| * (M : ℤ) ^ 3 + |P.coeff 1| * (M : ℤ) ^ 3
+        + |P.coeff 0| * (M : ℤ) ^ 3 := e3
+    _ = (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) * (M : ℤ) ^ 3 := by ring
+
+/-- The constant of the `F6` range bound, extracted so the giant sum never enters unification. -/
+noncomputable def f6PhiConst (P : Polynomial ℤ) : ℤ :=
+  54 * (P.coeff 3) ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) + 2 * |f6K P|
+
+/-- **The range input for the `F6` absorption**: if the pair fibre at `t` is nonempty then `t` is
+`P(u) + P(v)` for `u, v ∈ A`, so `|Φ t|` is bounded by `Kc·M³`. This is what makes `4τ(|Φ t|)`
+uniform in `M^ε`. -/
+theorem f6_pairPhi_abs_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    {M : ℕ} (hM1 : 1 ≤ M) (hA : A ⊆ Finset.Icc 1 M) {t : ℤ}
+    (ht : (pairValueFibre A P t).Nonempty) :
+    |27 * (P.coeff 3) ^ 2 * t - 2 * f6K P| ≤ f6PhiConst P * (M : ℤ) ^ 3 := by
+  classical
+  obtain ⟨⟨u, v⟩, huv⟩ := ht
+  unfold pairValueFibre at huv
+  obtain ⟨huvbox, huveq⟩ := Finset.mem_filter.mp huv
+  obtain ⟨hu, hv⟩ := Finset.mem_product.mp huvbox
+  have hM1Z : (1 : ℤ) ≤ (M : ℤ) := by exact_mod_cast hM1
+  have hM3ge : (1 : ℤ) ≤ (M : ℤ) ^ 3 := by
+    have hs : (0 : ℤ) ≤ ((M : ℤ) - 1) ^ 2 := sq_nonneg _
+    nlinarith [hM1Z, hs]
+  have hc3nn : (0 : ℤ) ≤ 27 * (P.coeff 3) ^ 2 := by positivity
+  have habs : ∀ a b : ℤ, |a + b| ≤ |a| + |b| := by
+    intro a b
+    rw [abs_le]
+    exact ⟨by linarith [neg_abs_le a, neg_abs_le b],
+      by linarith [le_abs_self a, le_abs_self b]⟩
+  have hu1 := f6_cubic_abs_le A P hdeg hM1 hA hu
+  have hv1 := f6_cubic_abs_le A P hdeg hM1 hA hv
+  have htabs : |t|
+      ≤ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) * (M : ℤ) ^ 3 := by
+    have h : t = Polynomial.eval ((u : ℤ)) P + Polynomial.eval ((v : ℤ)) P := huveq.symm
+    rw [h]
+    have hab := habs (Polynomial.eval ((u : ℤ)) P) (Polynomial.eval ((v : ℤ)) P)
+    linarith [hab, hu1, hv1]
+  have hupper : |27 * (P.coeff 3) ^ 2 * t - 2 * f6K P|
+      ≤ 27 * (P.coeff 3) ^ 2 * |t| + 2 * |f6K P| := by
+    have := habs (27 * (P.coeff 3) ^ 2 * t) (-(2 * f6K P))
+    have h1 : |27 * (P.coeff 3) ^ 2 * t| = 27 * (P.coeff 3) ^ 2 * |t| := by
+      rw [abs_mul, abs_of_nonneg hc3nn]
+    have h2 : |-(2 * f6K P)| = 2 * |f6K P| := by
+      rw [abs_neg, abs_mul]
+      norm_num
+    rw [h1, h2] at this
+    exact this
+  have hKc : 27 * (P.coeff 3) ^ 2 * |t| + 2 * |f6K P|
+      ≤ (54 * (P.coeff 3) ^ 2
+          * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|)
+          + 2 * |f6K P|) * (M : ℤ) ^ 3 := by
+    have hterm : 27 * (P.coeff 3) ^ 2 * |t|
+        ≤ 27 * (P.coeff 3) ^ 2
+          * (2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) * (M : ℤ) ^ 3) :=
+      mul_le_mul_of_nonneg_left htabs hc3nn
+    have hconst : 2 * |f6K P| ≤ 2 * |f6K P| * (M : ℤ) ^ 3 :=
+      le_mul_of_one_le_right (by positivity) hM3ge
+    linarith [hterm, hconst]
+  rw [f6PhiConst]
+  exact le_trans hupper hKc
+
+/-- The `F6` range constant is at least one, so `Kc^(ε/9) ≤ Kc^(ε/3)` applies. -/
+theorem f6PhiConst_ge_one (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    (1 : ℤ) ≤ f6PhiConst P := by
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  rw [f6PhiConst]
+  have hBc1 : (1 : ℤ) ≤ (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) := by
+    have h0 : (1 : ℤ) ≤ |P.coeff 3| := Int.one_le_abs ha3
+    have h1 := abs_nonneg (P.coeff 2)
+    have h2 := abs_nonneg (P.coeff 1)
+    have h3 := abs_nonneg (P.coeff 0)
+    linarith
+  have hc3 : (1 : ℤ) ≤ P.coeff 3 ^ 2 := by
+    have h := Int.one_le_abs ha3
+    have hsq : P.coeff 3 ^ 2 = |P.coeff 3| ^ 2 := by rw [sq_abs]
+    rw [hsq]
+    nlinarith [h]
+  have hprod : (1 : ℤ) ≤ P.coeff 3 ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) := by
+    calc (1 : ℤ) = 1 * 1 := by ring
+      _ ≤ P.coeff 3 ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) :=
+          mul_le_mul hc3 hBc1 (by norm_num) (by linarith)
+  have hmul54 : (54 : ℤ) ≤ 54 * (P.coeff 3 ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|)) := by
+    calc (54 : ℤ) = 54 * 1 := by ring
+      _ ≤ 54 * (P.coeff 3 ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|)) :=
+          mul_le_mul_of_nonneg_left hprod (by norm_num)
+  have he : 54 * (P.coeff 3 ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|))
+      = 54 * (P.coeff 3) ^ 2 * (|P.coeff 3| + |P.coeff 2| + |P.coeff 1| + |P.coeff 0|) := by ring
+  have h2 : (0 : ℤ) ≤ 2 * |f6K P| := by positivity
+  linarith [hmul54, h2, he]
+
+/-- The `τ`-argument of the `F6` pair bound, extracted so that the expanded coefficient sum never
+enters unification. -/
+noncomputable def f6Phi (P : Polynomial ℤ) (t : ℤ) : ℤ :=
+  27 * (P.coeff 3) ^ 2 * t - 2 * f6K P
+
+theorem f6Phi_eq_valueSumArg (P : Polynomial ℤ) (t : ℤ) :
+    f6Phi P t = 27 * (P.coeff 3) ^ 2 * t
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) := by
+  simp only [f6Phi, f6K]
+
+/-- **The pair bound in `f6Phi` form**, so callers never see the expanded coefficient sum. -/
+theorem pairValueFibre_card_le_f6Phi (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (t : ℤ) (ht : f6Phi P t ≠ 0) :
+    (pairValueFibre A P t).card ≤ 4 * (f6Phi P t).natAbs.divisors.card := by
+  have harg : f6Phi P t = 27 * (P.coeff 3) ^ 2 * t
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) := f6Phi_eq_valueSumArg P t
+  rw [harg] at ht ⊢
+  exact pairValueFibre_card_le_valueSum A P hdeg t ht
+
+/-- **The `F6` row is `N5Bound`.** Fourth instance of the `τ` absorption; the new input is
+`f6_pairPhi_abs_le`, which turns the fibre range constraint into a uniform `M^ε` bound. -/
+theorem violF6_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF6 A P) := by
+  intro ε hε
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  have hKc1 := f6PhiConst_ge_one P hdeg
+  have hKc1R : (1 : ℝ) ≤ (f6PhiConst P : ℝ) := by exact_mod_cast hKc1
+  set C1 : ℝ := 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) with hC1
+  refine ⟨128 * C1 + 1280, by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  set F : ℕ := Nat.ceil (C1 * (M : ℝ) ^ ε) with hF
+  have hFnn : (0 : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+    rw [hC1]
+    positivity
+  have hFge : C1 * (M : ℝ) ^ ε ≤ (F : ℝ) := by
+    rw [hF]
+    exact Nat.le_ceil _
+  have hFR : (F : ℝ) ≤ C1 * (M : ℝ) ^ ε + 1 := by
+    have h := Nat.ceil_lt_add_one hFnn
+    rw [hF]
+    linarith
+  have hKc0 : (0 : ℝ) ≤ (f6PhiConst P : ℝ) := by linarith
+  have hFb : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F := by
+    intro t ht
+    by_cases hemp : (pairValueFibre A P t).Nonempty
+    · have hphi' : |f6Phi P t| ≤ f6PhiConst P * (M : ℤ) ^ 3 :=
+        f6_pairPhi_abs_le A P hdeg hM1 hA hemp
+      have hcard := pairValueFibre_card_le_f6Phi A P hdeg t ht
+      have hpos : 0 < (f6Phi P t).natAbs := by
+        rw [Int.natAbs_pos]
+        exact ht
+      have htau := hCτ _ hpos
+      have hcast : (((f6Phi P t).natAbs : ℕ) : ℝ) = ((|f6Phi P t| : ℤ) : ℝ) := by
+        have h1 : (((f6Phi P t).natAbs : ℕ) : ℤ) = |f6Phi P t| := Int.natCast_natAbs _
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) = ((((f6Phi P t).natAbs : ℕ) : ℤ) : ℝ) := by
+              push_cast
+              norm_num
+          _ = ((|f6Phi P t| : ℤ) : ℝ) := by rw [h1]
+      have hbdd : ((|f6Phi P t| : ℤ) : ℝ) ≤ (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+        have h1 : ((|f6Phi P t| : ℤ) : ℝ)
+            ≤ (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ) := by
+          exact_mod_cast hphi'
+        have h2 : (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ)
+            = (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+          push_cast
+          ring
+        linarith [h1, h2]
+      have hstep : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := by
+        rw [hcast]
+        exact Real.rpow_le_rpow (by positivity) hbdd (by linarith)
+      have hmul : ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9)
+          = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) :=
+        Real.mul_rpow (by linarith) (by positivity)
+      have hmul2 : ((M : ℝ) ^ 3) ^ (ε / 9) = (M : ℝ) ^ (ε / 3) := by
+        rw [← Real.rpow_natCast (M : ℝ) 3, ← Real.rpow_mul hMr]
+        congr 1
+        ring
+      have hsub : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := hstep
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) := hmul
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by rw [hmul2]
+      have h2r : (f6PhiConst P : ℝ) ^ (ε / 9) ≤ (f6PhiConst P : ℝ) ^ (ε / 3) :=
+        Real.rpow_le_rpow_of_exponent_le hKc1R (by linarith)
+      have h3r : (M : ℝ) ^ (ε / 3) ≤ (M : ℝ) ^ ε :=
+        Real.rpow_le_rpow_of_exponent_le hMR (by linarith)
+      have hm3 : (0 : ℝ) ≤ (M : ℝ) ^ (ε / 3) := by positivity
+      have hprod2 : (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε :=
+        mul_le_mul h2r h3r hm3 (Real.rpow_nonneg hKc0 _)
+      have hfin : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+        have h1 : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) := by
+          nlinarith [htau]
+        have h2 : 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9))
+            ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) := by
+          have hle := mul_le_mul_of_nonneg_left hsub hCτpos.le
+          nlinarith [hle, hprod2, hCτpos]
+        rw [hC1]
+        calc 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) := h1
+          _ ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) := h2
+          _ = 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := by ring
+      have hcardR : ((pairValueFibre A P t).card : ℝ)
+          ≤ 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) := by
+        exact_mod_cast hcard
+      have : ((pairValueFibre A P t).card : ℝ) ≤ (F : ℝ) := by linarith [hcardR, hfin, hFge]
+      exact_mod_cast this
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hemp]
+      exact Nat.zero_le _
+  have hmain := violF6_card_le A P hdeg F hFb
+  have hNR : (0 : ℝ) ≤ (A.card : ℝ) := by positivity
+  by_cases hN : A.card = 0
+  · have hz : ((CubicSupport.D8.violF6 A P).card : ℝ) ≤ 0 := by
+      have h1 := hmain
+      have h0 : 128 * (A.card ^ 4 * (9 * A.card + A.card * F)) = 0 := by rw [hN]; ring
+      rw [h0] at h1
+      exact_mod_cast h1
+    have hr : (128 * C1 + 1280) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 = 0 := by
+      rw [hN]
+      ring
+    linarith
+  · have hN1 : (1 : ℝ) ≤ (A.card : ℝ) := by
+      have h1 : 1 ≤ A.card := Nat.one_le_iff_ne_zero.mpr hN
+      exact_mod_cast h1
+    have hpow1 : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+    have hcast2 : ((CubicSupport.D8.violF6 A P).card : ℝ)
+        ≤ ((128 * (A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ) := by
+      exact_mod_cast hmain
+    have hexp : ((128 * (A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ)
+        = 1152 * (A.card : ℝ) ^ 5 + 128 * (A.card : ℝ) ^ 5 * (F : ℝ) := by
+      push_cast
+      ring
+    rw [hexp] at hcast2
+    have h5n : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := pow_nonneg hNR 5
+    have t3 : 128 * (A.card : ℝ) ^ 5 * (F : ℝ)
+        ≤ 128 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 128 * (A.card : ℝ) ^ 5 := by
+      have h1 : 128 * (A.card : ℝ) ^ 5 * (F : ℝ)
+          ≤ 128 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+        mul_le_mul_of_nonneg_left hFR (by positivity)
+      linarith [h1]
+    have hstep1 : 1280 * (A.card : ℝ) ^ 5 ≤ 1280 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by
+      have hA5M : (A.card : ℝ) ^ 5 ≤ (A.card : ℝ) ^ 5 * (M : ℝ) ^ ε := by
+        have h := mul_le_mul_of_nonneg_left hpow1 h5n
+        simpa [mul_comm] using h
+      linarith [hA5M]
+    have hfin2 : 128 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 1280 * (A.card : ℝ) ^ 5
+        ≤ (128 * C1 + 1280) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      have he : (128 * C1 + 1280) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5
+          = 128 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε)
+            + 1280 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by ring
+      rw [he]
+      linarith [hstep1]
+    linarith [hcast2, t3, hfin2]
+
+/-! #### The `F2`/`F3` row: reduction to `144 × 2` patterns
+
+`F23 = F2 ∧ F3`, so `¬F23` splits into `¬F2` and `¬F3`. Each is a cross-side equality of pair sums
+(resp. pair square-sums) over pairs of *distinct* coordinates, giving `12 × 12 = 144` index patterns
+per half. -/
+
+/-- The index pairs with distinct coordinates. -/
+def f23PairIdx : Finset (Fin 4 × Fin 4) :=
+  Finset.univ.filter (fun p : Fin 4 × Fin 4 => p.1 ≠ p.2)
+
+theorem f23PairIdx_card : f23PairIdx.card = 12 := by decide
+
+/-- The `(i, j)` index patterns of the `F2`/`F3` row. -/
+def f23Idx : Finset ((Fin 4 × Fin 4) × (Fin 4 × Fin 4)) :=
+  f23PairIdx.product f23PairIdx
+
+theorem f23Idx_card : f23Idx.card = 144 := by
+  unfold f23Idx
+  simp [Finset.card_product, f23PairIdx_card]
+
+/-- One `F2` pattern: a cross-side equality of pair sums. -/
+noncomputable def f23Bad2 (A : Finset ℕ) (P : Polynomial ℤ) (i j : Fin 4 × Fin 4) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (CubicSupport.D8.collisionSet A P).filter (fun q =>
+    q.1 i.1 + q.1 i.2 = q.2 j.1 + q.2 j.2)
+
+/-- One `F3` pattern: a cross-side equality of pair square-sums. -/
+noncomputable def f23Bad3 (A : Finset ℕ) (P : Polynomial ℤ) (i j : Fin 4 × Fin 4) :
+    Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)) := by
+  classical
+  exact (CubicSupport.D8.collisionSet A P).filter (fun q =>
+    q.1 i.1 ^ 2 + q.1 i.2 ^ 2 = q.2 j.1 ^ 2 + q.2 j.2 ^ 2)
+
+/-- `violF23` is covered by the `144` patterns of each half. -/
+theorem violF23_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF23 A P ⊆
+      (f23Idx.biUnion (fun p => f23Bad2 A P p.1 p.2))
+        ∪ (f23Idx.biUnion (fun p => f23Bad3 A P p.1 p.2)) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F23, CubicSupport.D8.F2, CubicSupport.D8.F3] at hqnot
+  rw [not_and_or] at hqnot
+  have hidx : ∀ i j : Fin 4 × Fin 4, i.1 ≠ i.2 → j.1 ≠ j.2 →
+      ((i, j) : (Fin 4 × Fin 4) × (Fin 4 × Fin 4)) ∈ f23Idx := by
+    intro i j hi hj
+    exact Finset.mem_product.mpr
+      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩,
+       Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩
+  rcases hqnot with h | h
+  · push_neg at h
+    obtain ⟨i, j, hi, hj, heq⟩ := h
+    exact Finset.mem_union_left _
+      (Finset.mem_biUnion.mpr ⟨(i, j), hidx i j hi hj, Finset.mem_filter.mpr ⟨hqcol, heq⟩⟩)
+  · push_neg at h
+    obtain ⟨i, j, hi, hj, heq⟩ := h
+    exact Finset.mem_union_right _
+      (Finset.mem_biUnion.mpr ⟨(i, j), hidx i j hi hj, Finset.mem_filter.mpr ⟨hqcol, heq⟩⟩)
+
+/-- Cardinality form: the two halves contribute `Σ f23Bad2 + Σ f23Bad3`. -/
+theorem violF23_card_le_sum (A : Finset ℕ) (P : Polynomial ℤ) :
+    (CubicSupport.D8.violF23 A P).card
+      ≤ (∑ p ∈ f23Idx, (f23Bad2 A P p.1 p.2).card)
+        + (∑ p ∈ f23Idx, (f23Bad3 A P p.1 p.2).card) := by
+  refine le_trans (Finset.card_le_card (violF23_subset_biUnion A P)) ?_
+  refine le_trans (Finset.card_union_le _ _) ?_
+  exact Nat.add_le_add Finset.card_biUnion_le Finset.card_biUnion_le
+
+/-- **Pairs with a fixed ordinary sum are at most `N`**: fixing one coordinate determines the other. -/
+theorem pairSum_card_le (A : Finset ℕ) (c : ℤ) :
+    ((A ×ˢ A).filter (fun p : ℕ × ℕ => (p.1 : ℤ) + (p.2 : ℤ) = c)).card ≤ A.card := by
+  classical
+  set S := (A ×ˢ A).filter (fun p : ℕ × ℕ => (p.1 : ℤ) + (p.2 : ℤ) = c) with hS
+  have hmaps : ∀ p ∈ S, p.1 ∈ A := by
+    intro p hp
+    rw [hS] at hp
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hp).1).1
+  have hinj : ∀ p ∈ S, ∀ p' ∈ S, p.1 = p'.1 → p = p' := by
+    intro p hp p' hp' h
+    rw [hS] at hp hp'
+    have h1 : (p.1 : ℤ) + (p.2 : ℤ) = c := (Finset.mem_filter.mp hp).2
+    have h2 : (p'.1 : ℤ) + (p'.2 : ℤ) = c := (Finset.mem_filter.mp hp').2
+    have hcast : ((p.1 : ℕ) : ℤ) = ((p'.1 : ℕ) : ℤ) := by rw [h]
+    have h12 : ((p.2 : ℕ) : ℤ) = ((p'.2 : ℕ) : ℤ) := by linarith [h1, h2, hcast]
+    have h22 : p.2 = p'.2 := by exact_mod_cast h12
+    exact Prod.ext h h22
+  exact Finset.card_le_card_of_injOn (fun p => p.1) hmaps hinj
+
+/-- `v ↦ v * v` is injective on `ℕ`. -/
+theorem nat_mul_self_injective : ∀ v w : ℕ, v * v = w * w → v = w := by
+  intro v w h
+  have hc : ((v : ℤ)) * v = ((w : ℤ)) * w := by
+    have h2 : ((v * v : ℕ) : ℤ) = ((w * w : ℕ) : ℤ) := by rw [h]
+    push_cast at h2
+    linarith [h2]
+  have hv0 : (0 : ℤ) ≤ (v : ℤ) := by positivity
+  have hw0 : (0 : ℤ) ≤ (w : ℤ) := by positivity
+  have hfac : (((v : ℤ)) - w) * (((v : ℤ)) + w) = 0 := by nlinarith [hc]
+  rcases mul_eq_zero.mp hfac with h' | h'
+  · have : (v : ℤ) = (w : ℤ) := by linarith [h']
+    exact_mod_cast this
+  · have hv : (v : ℤ) = 0 := by linarith [h', hv0, hw0]
+    have hw : (w : ℤ) = 0 := by linarith [h', hv0, hw0]
+    have hvw : (v : ℤ) = (w : ℤ) := by linarith [hv, hw]
+    exact_mod_cast hvw
+
+/-- **Pairs with a fixed sum of squares are at most `N`**, because `v² = c` has at most one solution
+in `ℕ`. -/
+theorem pairSqSum_card_le (A : Finset ℕ) (c : ℤ) :
+    ((A ×ˢ A).filter (fun p : ℕ × ℕ => (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c)).card ≤ A.card := by
+  classical
+  set S := (A ×ˢ A).filter (fun p : ℕ × ℕ => (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c) with hS
+  have hmaps : ∀ p ∈ S, p.1 ∈ A := by
+    intro p hp
+    rw [hS] at hp
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hp).1).1
+  have hinj : ∀ p ∈ S, ∀ p' ∈ S, p.1 = p'.1 → p = p' := by
+    intro p hp p' hp' h
+    rw [hS] at hp hp'
+    have h1 : (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c := (Finset.mem_filter.mp hp).2
+    have h2 : (p'.1 : ℤ) ^ 2 + (p'.2 : ℤ) ^ 2 = c := (Finset.mem_filter.mp hp').2
+    have hcast : ((p.1 : ℕ) : ℤ) = ((p'.1 : ℕ) : ℤ) := by rw [h]
+    have hsq1 : ((p.1 : ℕ) : ℤ) ^ 2 = ((p'.1 : ℕ) : ℤ) ^ 2 := by rw [hcast]
+    have hsq : ((p.2 : ℕ) : ℤ) ^ 2 = ((p'.2 : ℕ) : ℤ) ^ 2 := by linarith [h1, h2, hsq1]
+    have hsq' : p.2 ^ 2 = p'.2 ^ 2 := by exact_mod_cast hsq
+    have h22 : p.2 = p'.2 := by
+      have := nat_mul_self_injective p.2 p'.2 (by simpa [pow_two] using hsq')
+      exact this
+    exact Prod.ext h h22
+  exact Finset.card_le_card_of_injOn (fun p => p.1) hmaps hinj
+
+/-- The `F2` degeneracy polynomial in `a`, with `P(a) + P(c − a)` expanded. Note the `a³` term
+cancels, so this is only quadratic. -/
+noncomputable def f23DegPoly (P : Polynomial ℤ) (c V : ℤ) : Polynomial ℤ :=
+  Polynomial.C (-(54 * (P.coeff 3) ^ 2 * P.coeff 2) - 81 * (P.coeff 3) ^ 3 * c)
+      * Polynomial.X ^ 2
+    + Polynomial.C (27 * (P.coeff 3) ^ 2
+        * (3 * P.coeff 3 * c ^ 2 + 2 * P.coeff 2 * c)) * Polynomial.X
+    + Polynomial.C (27 * (P.coeff 3) ^ 2
+        * (V - 2 * P.coeff 0 - P.coeff 3 * c ^ 3 - P.coeff 2 * c ^ 2 - P.coeff 1 * c)
+        - 2 * f6K P)
+
+theorem f23DegPoly_eval (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c V a : ℤ) :
+    (f23DegPoly P c V).eval a
+      = 27 * (P.coeff 3) ^ 2
+          * (V - Polynomial.eval a P - Polynomial.eval (c - a) P) - 2 * f6K P := by
+  unfold f23DegPoly
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
+    Polynomial.eval_C, Polynomial.eval_X]
+  rw [cubic_eval_eq P hdeg a, cubic_eval_eq P hdeg (c - a)]
+  ring
+
+theorem f23DegPoly_coeff_two (P : Polynomial ℤ) (c V : ℤ) :
+    (f23DegPoly P c V).coeff 2
+      = -(54 * (P.coeff 3) ^ 2 * P.coeff 2) - 81 * (P.coeff 3) ^ 3 * c := by
+  unfold f23DegPoly
+  rw [Polynomial.coeff_add, Polynomial.coeff_add,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X,
+    Polynomial.coeff_C]
+  norm_num
+
+theorem f23DegPoly_natDegree_le (P : Polynomial ℤ) (c V : ℤ) :
+    (f23DegPoly P c V).natDegree ≤ 2 := by
+  unfold f23DegPoly
+  compute_degree
+
+theorem f23DegPoly_ne_zero (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c V : ℤ)
+    (hc : 2 * P.coeff 2 + 3 * P.coeff 3 * c ≠ 0) :
+    f23DegPoly P c V ≠ 0 := by
+  intro h
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have h2 : (f23DegPoly P c V).coeff 2 = 0 := by rw [h]; simp
+  rw [f23DegPoly_coeff_two] at h2
+  have hfac : -(27 * (P.coeff 3) ^ 2) * (2 * P.coeff 2 + 3 * P.coeff 3 * c) = 0 := by
+    linarith [h2]
+  rcases mul_eq_zero.mp hfac with hz | hz
+  · have hsq : P.coeff 3 ^ 2 = 0 := by linarith [hz]
+    have hz3 : P.coeff 3 = 0 := by
+      have hcube : P.coeff 3 ^ 2 = P.coeff 3 * P.coeff 3 := by ring
+      rw [hcube] at hsq
+      rcases mul_eq_zero.mp hsq with h' | h'
+      · exact h'
+      · exact h'
+    exact ha3 hz3
+  · exact hc hz
+
+/-- **At most three `a` are degenerate for `F2`**: the condition is quadratic in `a`, provided the
+quadratic coefficient `−(54a₃²a₂ + 81a₃³c)` does not vanish. -/
+theorem f23_deg_count_le_three (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (c V : ℤ) (hc : 2 * P.coeff 2 + 3 * P.coeff 3 * c ≠ 0) :
+    (A.filter (fun a : ℕ =>
+      27 * (P.coeff 3) ^ 2
+        * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (c - (a : ℤ)) P)
+        - 2 * f6K P = 0)).card ≤ 3 := by
+  classical
+  rw [card_filter_nat_eq_card_filter A (fun z : ℤ =>
+    27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval z P - Polynomial.eval (c - z) P)
+      - 2 * f6K P = 0)]
+  have hset : (castA A).filter (fun z : ℤ =>
+      27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval z P - Polynomial.eval (c - z) P)
+        - 2 * f6K P = 0)
+      = (castA A).filter (fun z : ℤ => (f23DegPoly P c V).eval z = 0) := by
+    apply Finset.filter_congr
+    intro z _
+    rw [f23DegPoly_eval P hdeg]
+  rw [hset]
+  refine le_trans (int_roots_card_le_natDegree _ (f23DegPoly_ne_zero P hdeg c V hc) (castA A)) ?_
+  exact le_trans (f23DegPoly_natDegree_le P c V) (by norm_num)
+
+/-- **Fixing the sum of two coordinates leaves at most `N³`**: the other two coordinates are free and
+one of the constrained pair determines the other. -/
+theorem f23_fixed_pair_sum_card_le (A : Finset ℕ) (i1 i2 : Fin 4) (hi : i1 ≠ i2) (c : ℤ) :
+    ((CubicSupport.D8.boxN A).filter
+      (fun x : Fin 4 → ℕ => (x i1 : ℤ) + (x i2 : ℤ) = c)).card ≤ A.card ^ 3 := by
+  classical
+  obtain ⟨p, q, hpq, hpi1, hpi2, hqi1, hqi2⟩ := exists_otherPair i1 i2 hi
+  have hcover := f6_otherPair_cover i1 i2 p q hi hpq hpi1 hpi2 hqi1 hqi2
+  set S := (CubicSupport.D8.boxN A).filter
+    (fun x : Fin 4 → ℕ => (x i1 : ℤ) + (x i2 : ℤ) = c) with hS
+  have hmaps : ∀ x ∈ S, ((x p, x q), x i1) ∈ (((A ×ˢ A) ×ˢ A) : Finset ((ℕ × ℕ) × ℕ)) := by
+    intro x hx
+    rw [hS] at hx
+    obtain ⟨hxbox, -⟩ := Finset.mem_filter.mp hx
+    have hxA : ∀ m : Fin 4, x m ∈ A := fun m => Fintype.mem_piFinset.mp hxbox m
+    exact Finset.mem_product.mpr ⟨Finset.mem_product.mpr ⟨hxA p, hxA q⟩, hxA i1⟩
+  have hinj : ∀ x ∈ S, ∀ y ∈ S, ((x p, x q), x i1) = ((y p, y q), y i1) → x = y := by
+    intro x hx y hy h
+    rw [hS] at hx hy
+    obtain ⟨-, hxeq⟩ := Finset.mem_filter.mp hx
+    obtain ⟨-, hyeq⟩ := Finset.mem_filter.mp hy
+    have hp1 : x p = y p := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.1.1) h
+      simpa using this
+    have hq1 : x q = y q := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.1.2) h
+      simpa using this
+    have hi1' : x i1 = y i1 := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.2) h
+      simpa using this
+    have hi2' : x i2 = y i2 := by
+      have hc1 : ((x i1 : ℕ) : ℤ) = ((y i1 : ℕ) : ℤ) := by rw [hi1']
+      have h2 : ((x i2 : ℕ) : ℤ) = ((y i2 : ℕ) : ℤ) := by linarith [hxeq, hyeq, hc1]
+      exact_mod_cast h2
+    funext m
+    rcases hcover m with h' | h' | h' | h'
+    · rw [h']; exact hi1'
+    · rw [h']; exact hi2'
+    · rw [h']; exact hp1
+    · rw [h']; exact hq1
+  refine le_trans (Finset.card_le_card_of_injOn (fun x => ((x p, x q), x i1)) hmaps hinj) ?_
+  have hcard : ((((A ×ˢ A) ×ˢ A) : Finset ((ℕ × ℕ) × ℕ)).card) = A.card ^ 3 := by
+    simp only [Finset.card_product]
+    ring
+  rw [hcard]
+
+/-- **Fixing a nonzero multiple of the sum of two coordinates leaves at most `N³`.** This covers both
+`x i1 + x i2 = c` and the degenerate condition `3a₃(x i1 + x i2) + 2a₂ = 0`. -/
+theorem f23_fixed_linear_card_le (A : Finset ℕ) (i1 i2 : Fin 4) (hi : i1 ≠ i2)
+    (k d : ℤ) (hk : k ≠ 0) :
+    ((CubicSupport.D8.boxN A).filter
+      (fun x : Fin 4 → ℕ => k * ((x i1 : ℤ) + (x i2 : ℤ)) + d = 0)).card ≤ A.card ^ 3 := by
+  classical
+  obtain ⟨p, q, hpq, hpi1, hpi2, hqi1, hqi2⟩ := exists_otherPair i1 i2 hi
+  have hcover := f6_otherPair_cover i1 i2 p q hi hpq hpi1 hpi2 hqi1 hqi2
+  set S := (CubicSupport.D8.boxN A).filter
+    (fun x : Fin 4 → ℕ => k * ((x i1 : ℤ) + (x i2 : ℤ)) + d = 0) with hS
+  have hmaps : ∀ x ∈ S, ((x p, x q), x i1) ∈ (((A ×ˢ A) ×ˢ A) : Finset ((ℕ × ℕ) × ℕ)) := by
+    intro x hx
+    rw [hS] at hx
+    obtain ⟨hxbox, -⟩ := Finset.mem_filter.mp hx
+    have hxA : ∀ m : Fin 4, x m ∈ A := fun m => Fintype.mem_piFinset.mp hxbox m
+    exact Finset.mem_product.mpr ⟨Finset.mem_product.mpr ⟨hxA p, hxA q⟩, hxA i1⟩
+  have hinj : ∀ x ∈ S, ∀ y ∈ S, ((x p, x q), x i1) = ((y p, y q), y i1) → x = y := by
+    intro x hx y hy h
+    rw [hS] at hx hy
+    obtain ⟨-, hxeq⟩ := Finset.mem_filter.mp hx
+    obtain ⟨-, hyeq⟩ := Finset.mem_filter.mp hy
+    have hp1 : x p = y p := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.1.1) h
+      simpa using this
+    have hq1 : x q = y q := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.1.2) h
+      simpa using this
+    have hi1' : x i1 = y i1 := by
+      have := congrArg (fun z : (ℕ × ℕ) × ℕ => z.2) h
+      simpa using this
+    have hi2' : x i2 = y i2 := by
+      have hc1 : ((x i1 : ℕ) : ℤ) = ((y i1 : ℕ) : ℤ) := by rw [hi1']
+      have e1 : k * ((x i1 : ℕ) : ℤ) + k * ((x i2 : ℕ) : ℤ) + d = 0 := by
+        have h := hxeq
+        ring_nf at h
+        exact h
+      have e2 : k * ((y i1 : ℕ) : ℤ) + k * ((y i2 : ℕ) : ℤ) + d = 0 := by
+        have h := hyeq
+        ring_nf at h
+        exact h
+      have hk1 : k * ((x i1 : ℕ) : ℤ) = k * ((y i1 : ℕ) : ℤ) := by rw [hc1]
+      have hsub : k * ((x i2 : ℕ) : ℤ) - k * ((y i2 : ℕ) : ℤ) = 0 := by
+        linarith [e1, e2, hk1]
+      have hprod : k * (((x i2 : ℕ) : ℤ) - ((y i2 : ℕ) : ℤ)) = 0 := by
+        calc k * (((x i2 : ℕ) : ℤ) - ((y i2 : ℕ) : ℤ))
+            = k * ((x i2 : ℕ) : ℤ) - k * ((y i2 : ℕ) : ℤ) := by ring
+          _ = 0 := hsub
+      rcases mul_eq_zero.mp hprod with h' | h'
+      · exact absurd h' hk
+      · have h2 : ((x i2 : ℕ) : ℤ) = ((y i2 : ℕ) : ℤ) := by linarith [h']
+        exact_mod_cast h2
+    funext m
+    rcases hcover m with h' | h' | h' | h'
+    · rw [h']; exact hi1'
+    · rw [h']; exact hi2'
+    · rw [h']; exact hp1
+    · rw [h']; exact hq1
+  refine le_trans (Finset.card_le_card_of_injOn (fun x => ((x p, x q), x i1)) hmaps hinj) ?_
+  have hcard : ((((A ×ˢ A) ×ˢ A) : Finset ((ℕ × ℕ) × ℕ)).card) = A.card ^ 3 := by
+    simp only [Finset.card_product]
+    ring
+  rw [hcard]
+
+/-- **The `F2` degenerate `x`-layer**: at most `N³` starting tuples have `3a₃(x i1 + x i2) + 2a₂ = 0`,
+i.e. put the pair sum at the inflection point where the `F2` degeneracy polynomial collapses. -/
+theorem f23_bad_x_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (i1 i2 : Fin 4) (hi : i1 ≠ i2) :
+    ((CubicSupport.D8.boxN A).filter
+      (fun x : Fin 4 → ℕ =>
+        3 * P.coeff 3 * ((x i1 : ℤ) + (x i2 : ℤ)) + 2 * P.coeff 2 = 0)).card
+      ≤ A.card ^ 3 :=
+  f23_fixed_linear_card_le A i1 i2 hi (3 * P.coeff 3) (2 * P.coeff 2) (by
+    intro h
+    have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+    have h3 : 3 * P.coeff 3 = 0 := by linarith [h]
+    rcases mul_eq_zero.mp h3 with h' | h'
+    · norm_num at h'
+    · exact ha3 h')
+
+/-- **The `F2` fibre over a non-degenerate `x` is at most `9N + NF`.** Here `c = x i1 + x i2` is the
+prescribed pair sum; fixing `y j.1 = u` determines `y j.2 = c − u` and leaves a pair with a pinned
+`P`-sum. At most three `u` are degenerate (the degeneracy polynomial is quadratic, `f23DegPoly`). -/
+theorem f23Bad2_fibre_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4 × Fin 4) (hi : i.1 ≠ i.2) (hj : j.1 ≠ j.2) (x : Fin 4 → ℕ)
+    (hc : 2 * P.coeff 2 + 3 * P.coeff 3 * ((x i.1 : ℤ) + (x i.2 : ℤ)) ≠ 0) :
+    ((f23Bad2 A P i j).filter (fun q => q.1 = x)).card ≤ 9 * A.card + A.card * F := by
+  classical
+  obtain ⟨p, q, hpq, hpj1, hpj2, hqj1, hqj2⟩ := exists_otherPair j.1 j.2 hj
+  have hcover := f6_otherPair_cover j.1 j.2 p q hj hpq hpj1 hpj2 hqj1 hqj2
+  set T : ℤ := (x i.1 : ℤ) + (x i.2 : ℤ) with hT
+  set V : ℤ := ∑ m, Polynomial.eval ((x m : ℤ)) P with hV
+  set Sx := (f23Bad2 A P i j).filter (fun z => z.1 = x) with hSx
+  have hmapsTo : ∀ z ∈ Sx, z.2 j.1 ∈ A := by
+    intro z hz
+    rw [hSx] at hz
+    obtain ⟨hzB, -⟩ := Finset.mem_filter.mp hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+    exact Fintype.mem_piFinset.mp (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2 j.1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hslice : ∀ u ∈ A,
+      (Sx.filter (fun z => z.2 j.1 = u)).card
+        ≤ (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+            - Polynomial.eval (T - (u : ℤ)) P)).card := by
+    intro u _
+    have hmemOn : ∀ z ∈ Sx.filter (fun z => z.2 j.1 = u),
+        (z.2 p, z.2 q) ∈ pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+          - Polynomial.eval (T - (u : ℤ)) P) := by
+      intro z hz
+      obtain ⟨hzS, hzj1⟩ := Finset.mem_filter.mp hz
+      rw [hSx] at hzS
+      obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzS
+      obtain ⟨hzcol, hzeq⟩ := Finset.mem_filter.mp hzB
+      obtain ⟨-, hzF0⟩ := Finset.mem_filter.mp hzcol
+      have hzbox : z.2 ∈ CubicSupport.D8.boxN A :=
+        (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+      have hzA : ∀ m : Fin 4, z.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hzbox m
+      have hF0 : (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) = V := by
+        have h1 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P)
+            = (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) := by
+          simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hzF0
+        have h2 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P) = V := by
+          rw [hzx]
+        linarith [h1, h2]
+      -- the F2 equation pins `y j.2`
+      have hzkv : Polynomial.eval ((z.2 j.2 : ℕ) : ℤ) P
+          = Polynomial.eval (T - (u : ℤ)) P := by
+        have h1 : ((z.2 j.1 : ℕ) : ℤ) = ((u : ℕ) : ℤ) := by rw [hzj1]
+        have h2 : (((z.1 i.1 : ℕ) : ℤ) + ((z.1 i.2 : ℕ) : ℤ))
+            = ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ) := by exact_mod_cast hzeq
+        rw [hzx] at h2
+        have h3 : ((z.2 j.2 : ℕ) : ℤ) = T - (u : ℤ) := by
+          rw [hT]
+          rw [h1] at h2
+          linarith [h2]
+        rw [h3]
+      have herase1 : (∑ m ∈ ((Finset.univ : Finset (Fin 4)).erase j.1),
+          Polynomial.eval ((z.2 m : ℤ)) P) = V - Polynomial.eval ((u : ℤ)) P := by
+        have h := Finset.sum_erase_add (Finset.univ : Finset (Fin 4))
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) (Finset.mem_univ j.1)
+        rw [hF0] at h
+        rw [show Polynomial.eval ((z.2 j.1 : ℤ)) P = Polynomial.eval ((u : ℤ)) P by rw [hzj1]] at h
+        linarith [h]
+      have hkj : j.2 ∈ (Finset.univ : Finset (Fin 4)).erase j.1 := by
+        simp only [Finset.mem_erase, Finset.mem_univ, and_true]
+        exact hj.symm
+      have herase2 : (∑ m ∈ (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2),
+          Polynomial.eval ((z.2 m : ℤ)) P)
+          = V - Polynomial.eval ((u : ℤ)) P - Polynomial.eval (T - (u : ℤ)) P := by
+        have h := Finset.sum_erase_add ((Finset.univ : Finset (Fin 4)).erase j.1)
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) hkj
+        rw [herase1] at h
+        rw [hzkv] at h
+        linarith [h]
+      have hset2 : (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2)
+          = ({p, q} : Finset (Fin 4)) := by
+        ext m
+        simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
+          Finset.mem_univ, and_true, true_and]
+        constructor
+        · rintro ⟨hmj2, hmj1⟩
+          rcases hcover m with h' | h' | h' | h'
+          · exact absurd h' hmj1
+          · exact absurd h' hmj2
+          · exact Or.inl h'
+          · exact Or.inr h'
+        · rintro (rfl | rfl)
+          · exact ⟨hpj2, hpj1⟩
+          · exact ⟨hqj2, hqj1⟩
+      have hpair : Polynomial.eval ((z.2 p : ℤ)) P + Polynomial.eval ((z.2 q : ℤ)) P
+          = V - Polynomial.eval ((u : ℤ)) P - Polynomial.eval (T - (u : ℤ)) P := by
+        have h := herase2
+        rw [hset2, Finset.sum_pair hpq] at h
+        linarith [h]
+      exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA p, hzA q⟩, hpair⟩
+    have hinjOn : ∀ z ∈ Sx.filter (fun z => z.2 j.1 = u),
+        ∀ z' ∈ Sx.filter (fun z => z.2 j.1 = u),
+        (z.2 p, z.2 q) = (z'.2 p, z'.2 q) → z = z' := by
+      intro z hz z' hz' hpair
+      have hzB : z ∈ f23Bad2 A P i j := (Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).1
+      have hzB' : z' ∈ f23Bad2 A P i j := (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).1
+      have hx1 : z.1 = z'.1 := by
+        rw [(Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).2,
+          (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).2]
+      have hz1 : z.2 j.1 = z'.2 j.1 := by
+        rw [(Finset.mem_filter.mp hz).2, (Finset.mem_filter.mp hz').2]
+      obtain ⟨-, hzeq⟩ := Finset.mem_filter.mp hzB
+      obtain ⟨-, hz'eq⟩ := Finset.mem_filter.mp hzB'
+      have hz2 : z.2 j.2 = z'.2 j.2 := by
+        have hs : ((z.1 i.1 : ℤ) + (z.1 i.2 : ℤ)) = ((z'.1 i.1 : ℤ) + (z'.1 i.2 : ℤ)) := by
+          rw [hx1]
+        have hc1 : ((z.2 j.1 : ℕ) : ℤ) = ((z'.2 j.1 : ℕ) : ℤ) := by rw [hz1]
+        have heq1 : (((z.1 i.1 : ℕ) : ℤ) + ((z.1 i.2 : ℕ) : ℤ))
+            = ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ) := by exact_mod_cast hzeq
+        have heq2 : (((z'.1 i.1 : ℕ) : ℤ) + ((z'.1 i.2 : ℕ) : ℤ))
+            = ((z'.2 j.1 : ℕ) : ℤ) + ((z'.2 j.2 : ℕ) : ℤ) := by
+          exact_mod_cast hz'eq
+        have hkey : ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ)
+            = ((z'.2 j.1 : ℕ) : ℤ) + ((z'.2 j.2 : ℕ) : ℤ) := by
+          rw [← heq1, ← heq2]
+          exact hs
+        have h' : ((z.2 j.2 : ℕ) : ℤ) = ((z'.2 j.2 : ℕ) : ℤ) := by linarith [hkey, hc1]
+        exact_mod_cast h'
+      have hp1 : z.2 p = z'.2 p := by
+        have := congrArg Prod.fst hpair
+        simpa using this
+      have hq1 : z.2 q = z'.2 q := by
+        have := congrArg Prod.snd hpair
+        simpa using this
+      have hy : z.2 = z'.2 := by
+        funext m
+        rcases hcover m with h' | h' | h' | h'
+        · rw [h']; exact hz1
+        · rw [h']; exact hz2
+        · rw [h']; exact hp1
+        · rw [h']; exact hq1
+      exact Prod.ext hx1 hy
+    exact Finset.card_le_card_of_injOn (fun z => (z.2 p, z.2 q)) hmemOn hinjOn
+  -- split the `u`-sum by degeneracy
+  set Dg : Finset ℕ := A.filter (fun a : ℕ =>
+    27 * (P.coeff 3) ^ 2
+      * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+      - 2 * f6K P = 0) with hDg
+  have hDgc : Dg.card ≤ 3 := f23_deg_count_le_three A P hdeg T V (by rw [hT]; exact hc)
+  have hunion : A = Dg ∪ A.filter (fun a : ℕ =>
+      ¬ (27 * (P.coeff 3) ^ 2
+        * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+        - 2 * f6K P = 0)) := by
+    rw [hDg]
+    ext a
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hdisj : Disjoint Dg (A.filter (fun a : ℕ =>
+      ¬ (27 * (P.coeff 3) ^ 2
+        * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+        - 2 * f6K P = 0))) := by
+    rw [Finset.disjoint_left]
+    intro a h1 h2
+    exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+  calc ∑ u ∈ A, (Sx.filter (fun z => z.2 j.1 = u)).card
+      ≤ ∑ u ∈ A, (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+          - Polynomial.eval (T - (u : ℤ)) P)).card := Finset.sum_le_sum hslice
+    _ = ∑ u ∈ Dg, (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+            - Polynomial.eval (T - (u : ℤ)) P)).card
+          + ∑ u ∈ A.filter (fun a : ℕ =>
+              ¬ (27 * (P.coeff 3) ^ 2
+                * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+                - 2 * f6K P = 0)),
+              (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+                - Polynomial.eval (T - (u : ℤ)) P)).card := by
+        rw [← Finset.sum_union hdisj, ← hunion]
+    _ ≤ ∑ _u ∈ Dg, (3 * A.card)
+          + ∑ _u ∈ A.filter (fun a : ℕ =>
+              ¬ (27 * (P.coeff 3) ^ 2
+                * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+                - 2 * f6K P = 0)), F := by
+        refine Nat.add_le_add ?_ ?_
+        · refine Finset.sum_le_sum (fun u _ => ?_)
+          exact pairValueFibre_card_le_three_mul A P hdeg _
+        · refine Finset.sum_le_sum (fun u hu => ?_)
+          refine hF _ ?_
+          exact (Finset.mem_filter.mp hu).2
+    _ = Dg.card * (3 * A.card) + (A.filter (fun a : ℕ =>
+            ¬ (27 * (P.coeff 3) ^ 2
+              * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+              - 2 * f6K P = 0))).card * F := by
+        rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+    _ ≤ 3 * (3 * A.card) + A.card * F := by
+        have h2 : (A.filter (fun a : ℕ =>
+            ¬ (27 * (P.coeff 3) ^ 2
+              * (V - Polynomial.eval ((a : ℤ)) P - Polynomial.eval (T - (a : ℤ)) P)
+              - 2 * f6K P = 0))).card ≤ A.card :=
+          Finset.card_le_card (Finset.filter_subset _ _)
+        have h3 : (3 * A.card) ≥ 0 := Nat.zero_le _
+        nlinarith [hDgc, h2, h3]
+    _ = 9 * A.card + A.card * F := by ring
+
+/-- **The `F2` fibre over a degenerate `x` is at most `3N²`.** No degeneracy split is needed here:
+every pair fibre costs at most `3N` and there are at most `N` choices for `y j.1`. -/
+theorem f23Bad2_fibre_card_le_bad (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (i j : Fin 4 × Fin 4) (hi : i.1 ≠ i.2) (hj : j.1 ≠ j.2) (x : Fin 4 → ℕ) :
+    ((f23Bad2 A P i j).filter (fun q => q.1 = x)).card ≤ 3 * A.card ^ 2 := by
+  classical
+  obtain ⟨p, q, hpq, hpj1, hpj2, hqj1, hqj2⟩ := exists_otherPair j.1 j.2 hj
+  have hcover := f6_otherPair_cover j.1 j.2 p q hj hpq hpj1 hpj2 hqj1 hqj2
+  set T : ℤ := (x i.1 : ℤ) + (x i.2 : ℤ) with hT
+  set V : ℤ := ∑ m, Polynomial.eval ((x m : ℤ)) P with hV
+  set Sx := (f23Bad2 A P i j).filter (fun z => z.1 = x) with hSx
+  have hmapsTo : ∀ z ∈ Sx, z.2 j.1 ∈ A := by
+    intro z hz
+    rw [hSx] at hz
+    obtain ⟨hzB, -⟩ := Finset.mem_filter.mp hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+    exact Fintype.mem_piFinset.mp (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2 j.1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hslice : ∀ u ∈ A,
+      (Sx.filter (fun z => z.2 j.1 = u)).card
+        ≤ (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+            - Polynomial.eval (T - (u : ℤ)) P)).card := by
+    intro u _
+    have hmemOn : ∀ z ∈ Sx.filter (fun z => z.2 j.1 = u),
+        (z.2 p, z.2 q) ∈ pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+          - Polynomial.eval (T - (u : ℤ)) P) := by
+      intro z hz
+      obtain ⟨hzS, hzj1⟩ := Finset.mem_filter.mp hz
+      rw [hSx] at hzS
+      obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzS
+      obtain ⟨hzcol, hzeq⟩ := Finset.mem_filter.mp hzB
+      obtain ⟨-, hzF0⟩ := Finset.mem_filter.mp hzcol
+      have hzbox : z.2 ∈ CubicSupport.D8.boxN A :=
+        (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+      have hzA : ∀ m : Fin 4, z.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hzbox m
+      have hF0 : (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) = V := by
+        have h1 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P)
+            = (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) := by
+          simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hzF0
+        have h2 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P) = V := by
+          rw [hzx]
+        linarith [h1, h2]
+      have hzkv : Polynomial.eval ((z.2 j.2 : ℕ) : ℤ) P
+          = Polynomial.eval (T - (u : ℤ)) P := by
+        have h1 : ((z.2 j.1 : ℕ) : ℤ) = ((u : ℕ) : ℤ) := by rw [hzj1]
+        have h2 : (((z.1 i.1 : ℕ) : ℤ) + ((z.1 i.2 : ℕ) : ℤ))
+            = ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ) := by exact_mod_cast hzeq
+        rw [hzx] at h2
+        have h3 : ((z.2 j.2 : ℕ) : ℤ) = T - (u : ℤ) := by
+          rw [hT]
+          rw [h1] at h2
+          linarith [h2]
+        rw [h3]
+      have herase1 : (∑ m ∈ ((Finset.univ : Finset (Fin 4)).erase j.1),
+          Polynomial.eval ((z.2 m : ℤ)) P) = V - Polynomial.eval ((u : ℤ)) P := by
+        have h := Finset.sum_erase_add (Finset.univ : Finset (Fin 4))
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) (Finset.mem_univ j.1)
+        rw [hF0] at h
+        rw [show Polynomial.eval ((z.2 j.1 : ℤ)) P = Polynomial.eval ((u : ℤ)) P by rw [hzj1]] at h
+        linarith [h]
+      have hkj : j.2 ∈ (Finset.univ : Finset (Fin 4)).erase j.1 := by
+        simp only [Finset.mem_erase, Finset.mem_univ, and_true]
+        exact hj.symm
+      have herase2 : (∑ m ∈ (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2),
+          Polynomial.eval ((z.2 m : ℤ)) P)
+          = V - Polynomial.eval ((u : ℤ)) P - Polynomial.eval (T - (u : ℤ)) P := by
+        have h := Finset.sum_erase_add ((Finset.univ : Finset (Fin 4)).erase j.1)
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) hkj
+        rw [herase1] at h
+        rw [hzkv] at h
+        linarith [h]
+      have hset2 : (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2)
+          = ({p, q} : Finset (Fin 4)) := by
+        ext m
+        simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
+          Finset.mem_univ, and_true, true_and]
+        constructor
+        · rintro ⟨hmj2, hmj1⟩
+          rcases hcover m with h' | h' | h' | h'
+          · exact absurd h' hmj1
+          · exact absurd h' hmj2
+          · exact Or.inl h'
+          · exact Or.inr h'
+        · rintro (rfl | rfl)
+          · exact ⟨hpj2, hpj1⟩
+          · exact ⟨hqj2, hqj1⟩
+      have hpair : Polynomial.eval ((z.2 p : ℤ)) P + Polynomial.eval ((z.2 q : ℤ)) P
+          = V - Polynomial.eval ((u : ℤ)) P - Polynomial.eval (T - (u : ℤ)) P := by
+        have h := herase2
+        rw [hset2, Finset.sum_pair hpq] at h
+        linarith [h]
+      exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA p, hzA q⟩, hpair⟩
+    have hinjOn : ∀ z ∈ Sx.filter (fun z => z.2 j.1 = u),
+        ∀ z' ∈ Sx.filter (fun z => z.2 j.1 = u),
+        (z.2 p, z.2 q) = (z'.2 p, z'.2 q) → z = z' := by
+      intro z hz z' hz' hpair
+      have hzB : z ∈ f23Bad2 A P i j := (Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).1
+      have hzB' : z' ∈ f23Bad2 A P i j := (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).1
+      have hx1 : z.1 = z'.1 := by
+        rw [(Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).2,
+          (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).2]
+      have hz1 : z.2 j.1 = z'.2 j.1 := by
+        rw [(Finset.mem_filter.mp hz).2, (Finset.mem_filter.mp hz').2]
+      obtain ⟨-, hzeq⟩ := Finset.mem_filter.mp hzB
+      obtain ⟨-, hz'eq⟩ := Finset.mem_filter.mp hzB'
+      have hz2 : z.2 j.2 = z'.2 j.2 := by
+        have hs : (((z.1 i.1 : ℕ) : ℤ) + ((z.1 i.2 : ℕ) : ℤ))
+            = (((z'.1 i.1 : ℕ) : ℤ) + ((z'.1 i.2 : ℕ) : ℤ)) := by
+          rw [hx1]
+        have heq1 : (((z.1 i.1 : ℕ) : ℤ) + ((z.1 i.2 : ℕ) : ℤ))
+            = ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ) := by exact_mod_cast hzeq
+        have heq2 : (((z'.1 i.1 : ℕ) : ℤ) + ((z'.1 i.2 : ℕ) : ℤ))
+            = ((z'.2 j.1 : ℕ) : ℤ) + ((z'.2 j.2 : ℕ) : ℤ) := by exact_mod_cast hz'eq
+        have hc1 : ((z.2 j.1 : ℕ) : ℤ) = ((z'.2 j.1 : ℕ) : ℤ) := by rw [hz1]
+        have hkey : ((z.2 j.1 : ℕ) : ℤ) + ((z.2 j.2 : ℕ) : ℤ)
+            = ((z'.2 j.1 : ℕ) : ℤ) + ((z'.2 j.2 : ℕ) : ℤ) := by
+          rw [← heq1, ← heq2]
+          exact hs
+        have h' : ((z.2 j.2 : ℕ) : ℤ) = ((z'.2 j.2 : ℕ) : ℤ) := by linarith [hkey, hc1]
+        exact_mod_cast h'
+      have hp1 : z.2 p = z'.2 p := by
+        have := congrArg Prod.fst hpair
+        simpa using this
+      have hq1 : z.2 q = z'.2 q := by
+        have := congrArg Prod.snd hpair
+        simpa using this
+      have hy : z.2 = z'.2 := by
+        funext m
+        rcases hcover m with h' | h' | h' | h'
+        · rw [h']; exact hz1
+        · rw [h']; exact hz2
+        · rw [h']; exact hp1
+        · rw [h']; exact hq1
+      exact Prod.ext hx1 hy
+    exact Finset.card_le_card_of_injOn (fun z => (z.2 p, z.2 q)) hmemOn hinjOn
+  calc ∑ u ∈ A, (Sx.filter (fun z => z.2 j.1 = u)).card
+      ≤ ∑ u ∈ A, (pairValueFibre A P (V - Polynomial.eval ((u : ℤ)) P
+          - Polynomial.eval (T - (u : ℤ)) P)).card := Finset.sum_le_sum hslice
+    _ ≤ ∑ _u ∈ A, (3 * A.card) :=
+        Finset.sum_le_sum (fun u _ => pairValueFibre_card_le_three_mul A P hdeg _)
+    _ = A.card * (3 * A.card) := by rw [Finset.sum_const, smul_eq_mul]
+    _ = 3 * A.card ^ 2 := by ring
+
+/-- **Each `F2` pattern costs `N³·3N² + N⁴(9N + NF)`.** The `x`-layer splits into the degenerate
+`3a₃(x i1 + x i2) + 2a₂ = 0` (at most `N³` tuples, `3N²` each) and the rest (`9N + NF` each). -/
+theorem f23Bad2_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4 × Fin 4) (hi : i.1 ≠ i.2) (hj : j.1 ≠ j.2) :
+    (f23Bad2 A P i j).card
+      ≤ A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F) := by
+  classical
+  set S := f23Bad2 A P i j with hS
+  set BAD := (CubicSupport.D8.boxN A).filter
+    (fun x : Fin 4 → ℕ => 3 * P.coeff 3 * ((x i.1 : ℤ) + (x i.2 : ℤ)) + 2 * P.coeff 2 = 0)
+    with hBAD
+  set GOOD := (CubicSupport.D8.boxN A).filter
+    (fun x : Fin 4 → ℕ => ¬ (3 * P.coeff 3 * ((x i.1 : ℤ) + (x i.2 : ℤ))
+      + 2 * P.coeff 2 = 0)) with hGOOD
+  have hBc : BAD.card ≤ A.card ^ 3 := f23_bad_x_card_le A P hdeg i.1 i.2 hi
+  have hmapsTo : ∀ z ∈ S, z.1 ∈ CubicSupport.D8.boxN A := by
+    intro z hz
+    rw [hS] at hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hz
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  have hbad : ∀ x ∈ BAD, (S.filter (fun z => z.1 = x)).card ≤ 3 * A.card ^ 2 := by
+    intro x _
+    rw [hS]
+    exact f23Bad2_fibre_card_le_bad A P hdeg i j hi hj x
+  have hgood : ∀ x ∈ GOOD, (S.filter (fun z => z.1 = x)).card ≤ 9 * A.card + A.card * F := by
+    intro x hx
+    rw [hGOOD] at hx
+    have hn : ¬ (3 * P.coeff 3 * ((x i.1 : ℤ) + (x i.2 : ℤ)) + 2 * P.coeff 2 = 0) :=
+      (Finset.mem_filter.mp hx).2
+    have hc : 2 * P.coeff 2 + 3 * P.coeff 3 * ((x i.1 : ℤ) + (x i.2 : ℤ)) ≠ 0 := by
+      intro h0
+      exact hn (by linarith [h0])
+    rw [hS]
+    exact f23Bad2_fibre_card_le A P hdeg F hF i j hi hj x hc
+  have hunion : CubicSupport.D8.boxN A = BAD ∪ GOOD := by
+    rw [hBAD, hGOOD]
+    ext x
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hdisj : Disjoint BAD GOOD := by
+    rw [hBAD, hGOOD, Finset.disjoint_left]
+    intro x h1 h2
+    exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+  calc ∑ x ∈ CubicSupport.D8.boxN A, (S.filter (fun z => z.1 = x)).card
+      = ∑ x ∈ BAD, (S.filter (fun z => z.1 = x)).card
+        + ∑ x ∈ GOOD, (S.filter (fun z => z.1 = x)).card := by
+        rw [← Finset.sum_union hdisj, ← hunion]
+    _ ≤ BAD.card * (3 * A.card ^ 2) + GOOD.card * (9 * A.card + A.card * F) := by
+        refine Nat.add_le_add ?_ ?_
+        · calc ∑ x ∈ BAD, (S.filter (fun z => z.1 = x)).card
+              ≤ ∑ _x ∈ BAD, (3 * A.card ^ 2) := Finset.sum_le_sum hbad
+            _ = BAD.card * (3 * A.card ^ 2) := by rw [Finset.sum_const, smul_eq_mul]
+        · calc ∑ x ∈ GOOD, (S.filter (fun z => z.1 = x)).card
+              ≤ ∑ _x ∈ GOOD, (9 * A.card + A.card * F) := Finset.sum_le_sum hgood
+            _ = GOOD.card * (9 * A.card + A.card * F) := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F) := by
+        refine Nat.add_le_add (Nat.mul_le_mul_right _ hBc) ?_
+        have h1 : GOOD.card ≤ (CubicSupport.D8.boxN A).card :=
+          Finset.card_le_card (by rw [hGOOD]; exact Finset.filter_subset _ _)
+        have h2 : (CubicSupport.D8.boxN A).card = A.card ^ 4 := boxN_card' A
+        exact Nat.mul_le_mul_right _ (le_trans h1 (le_of_eq h2))
+
+/-- **The `F3` degeneracy collapses to a cubic in `s = u + v`.** Given `u² + v² = c`, the sum
+`2(P(u) + P(v))` is a cubic in `u + v` with leading coefficient `−a₃` (which does *not* cancel). -/
+theorem f23_sq_identity (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c u w : ℤ)
+    (hc : u ^ 2 + w ^ 2 = c) :
+    2 * (Polynomial.eval u P + Polynomial.eval w P)
+      = -(P.coeff 3) * (u + w) ^ 3
+        + (3 * P.coeff 3 * c + 2 * P.coeff 1) * (u + w)
+        + 2 * (P.coeff 2 * c + 2 * P.coeff 0) := by
+  rw [cubic_eval_eq P hdeg u, cubic_eval_eq P hdeg w]
+  subst hc
+  ring
+
+/-- The `F3` degeneracy polynomial in `s = u + v`, scaled by two so that all coefficients are
+integral. Its leading coefficient is `27a₃³ ≠ 0`. -/
+noncomputable def f23SqPoly (P : Polynomial ℤ) (c V : ℤ) : Polynomial ℤ :=
+  Polynomial.C (27 * (P.coeff 3) ^ 3) * Polynomial.X ^ 3
+    + Polynomial.C (-(27 * (P.coeff 3) ^ 2 * (3 * P.coeff 3 * c + 2 * P.coeff 1)))
+        * Polynomial.X
+    + Polynomial.C (54 * (P.coeff 3) ^ 2 * V
+        - 54 * (P.coeff 3) ^ 2 * (P.coeff 2 * c + 2 * P.coeff 0) - 4 * f6K P)
+
+theorem f23SqPoly_eval (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c V u w : ℤ)
+    (hc : u ^ 2 + w ^ 2 = c) :
+    (f23SqPoly P c V).eval (u + w)
+      = 2 * (27 * (P.coeff 3) ^ 2
+          * (V - Polynomial.eval u P - Polynomial.eval w P) - 2 * f6K P) := by
+  unfold f23SqPoly f6K
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
+    Polynomial.eval_C, Polynomial.eval_X]
+  rw [cubic_eval_eq P hdeg u, cubic_eval_eq P hdeg w]
+  subst hc
+  ring
+
+theorem f23SqPoly_coeff_three (P : Polynomial ℤ) (c V : ℤ) :
+    (f23SqPoly P c V).coeff 3 = 27 * (P.coeff 3) ^ 3 := by
+  unfold f23SqPoly
+  rw [Polynomial.coeff_add, Polynomial.coeff_add,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+    Polynomial.coeff_C_mul, Polynomial.coeff_X,
+    Polynomial.coeff_C]
+  norm_num
+
+theorem f23SqPoly_natDegree_le (P : Polynomial ℤ) (c V : ℤ) :
+    (f23SqPoly P c V).natDegree ≤ 3 := by
+  unfold f23SqPoly
+  compute_degree
+
+theorem f23SqPoly_ne_zero (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (c V : ℤ) :
+    f23SqPoly P c V ≠ 0 := by
+  intro h
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have h3 : (f23SqPoly P c V).coeff 3 = 0 := by rw [h]; simp
+  rw [f23SqPoly_coeff_three] at h3
+  have hc : P.coeff 3 ^ 3 = 0 := by linarith [h3]
+  have hcube : P.coeff 3 ^ 3 = P.coeff 3 * P.coeff 3 * P.coeff 3 := by ring
+  rw [hcube] at hc
+  rcases mul_eq_zero.mp hc with h1 | h1
+  · rcases mul_eq_zero.mp h1 with h2 | h2
+    · exact ha3 h2
+    · exact ha3 h2
+  · exact ha3 h1
+
+/-- **Given `u + v = s` and `u² + v² = c`, there are at most two pairs.** Indeed `v = s − u`, so `u`
+satisfies the quadratic `2u² − 2su + (s² − c) = 0`. This is the `≤ 2` fibre of the `s ↦ (u, v)` map
+used in the `F3` degeneracy count. -/
+theorem f23Sq_fibre_le_two (A : Finset ℕ) (c s : ℤ) :
+    ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+        (p.1 : ℤ) + (p.2 : ℤ) = s ∧ (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c)).card ≤ 2 := by
+  classical
+  set S := (A ×ˢ A).filter (fun p : ℕ × ℕ =>
+      (p.1 : ℤ) + (p.2 : ℤ) = s ∧ (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c) with hS
+  set q : Polynomial ℤ := Polynomial.C 2 * Polynomial.X ^ 2 - Polynomial.C (2 * s) * Polynomial.X
+    + Polynomial.C (s ^ 2 - c) with hq
+  have hqev : ∀ u v : ℤ, u + v = s → u ^ 2 + v ^ 2 = c → q.eval u = 0 := by
+    intro u v huv huv2
+    rw [hq]
+    simp only [Polynomial.eval_add, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_pow,
+      Polynomial.eval_C, Polynomial.eval_X]
+    subst huv
+    rw [← huv2]
+    ring
+  have hq2 : q.coeff 2 = 2 := by
+    rw [hq]
+    rw [Polynomial.coeff_add, Polynomial.coeff_sub,
+      Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+      Polynomial.coeff_C_mul, Polynomial.coeff_X,
+      Polynomial.coeff_C]
+    norm_num
+  have hqne : q ≠ 0 := by
+    intro h
+    have h2 : q.coeff 2 = 0 := by rw [h]; simp
+    rw [hq2] at h2
+    norm_num at h2
+  have hqd : q.natDegree ≤ 2 := by
+    rw [hq]
+    compute_degree
+  have hmem : ∀ p ∈ S, p.1 ∈ A.filter (fun v : ℕ => q.eval ((v : ℤ)) = 0) := by
+    intro p hp
+    rw [hS] at hp
+    obtain ⟨hpmem, hsum, hsq⟩ := Finset.mem_filter.mp hp
+    exact Finset.mem_filter.mpr ⟨(Finset.mem_product.mp hpmem).1, hqev _ _ hsum hsq⟩
+  have hinj : ∀ p ∈ S, ∀ p' ∈ S, p.1 = p'.1 → p = p' := by
+    intro p hp p' hp' h
+    rw [hS] at hp hp'
+    obtain ⟨-, hsum, -⟩ := Finset.mem_filter.mp hp
+    obtain ⟨-, hsum', -⟩ := Finset.mem_filter.mp hp'
+    have hcast : ((p.1 : ℕ) : ℤ) = ((p'.1 : ℕ) : ℤ) := by rw [h]
+    have h2 : ((p.2 : ℕ) : ℤ) = ((p'.2 : ℕ) : ℤ) := by linarith [hsum, hsum', hcast]
+    exact Prod.ext h (by exact_mod_cast h2)
+  calc S.card ≤ (A.filter (fun v : ℕ => q.eval ((v : ℤ)) = 0)).card :=
+        Finset.card_le_card_of_injOn (fun p => p.1) hmem hinj
+    _ = ((castA A).filter (fun z : ℤ => q.eval z = 0)).card :=
+        card_filter_nat_eq_card_filter A (fun z : ℤ => q.eval z = 0)
+    _ ≤ 2 := le_trans (int_roots_card_le_natDegree _ hqne (castA A)) hqd
+
+/-- **At most six pairs `(u, v)` are degenerate for `F3`.** Every degenerate pair maps to `s = u + v`,
+which is a root of `f23SqPoly` (at most three values), and each `s` has at most two preimages. -/
+theorem f23Sq_deg_pair_le_six (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (c V : ℤ) :
+    ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+        (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c
+        ∧ 27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((p.1 : ℤ)) P
+            - Polynomial.eval ((p.2 : ℤ)) P) - 2 * f6K P = 0)).card ≤ 6 := by
+  classical
+  set D := (A ×ˢ A).filter (fun p : ℕ × ℕ =>
+      (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c
+      ∧ 27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((p.1 : ℤ)) P
+          - Polynomial.eval ((p.2 : ℤ)) P) - 2 * f6K P = 0) with hD
+  set R := D.image (fun p : ℕ × ℕ => ((p.1 : ℤ) + (p.2 : ℤ))) with hR
+  have hmaps : ∀ p ∈ D, ((p.1 : ℤ) + (p.2 : ℤ)) ∈ R := fun p hp =>
+    Finset.mem_image_of_mem _ hp
+  have hall : ∀ s ∈ R, (f23SqPoly P c V).eval s = 0 := by
+    intro s hs
+    rw [hR] at hs
+    obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hs
+    rw [hD] at hp
+    obtain ⟨hpmem, hsq, hphi⟩ := Finset.mem_filter.mp hp
+    have hc : ((p.1 : ℤ)) ^ 2 + ((p.2 : ℤ)) ^ 2 = c := hsq
+    have hev := f23SqPoly_eval P hdeg c V (p.1 : ℤ) (p.2 : ℤ) hc
+    rw [hev, hphi]
+    ring
+  have hRle : R.card ≤ 3 := by
+    have h := int_roots_card_le_natDegree (f23SqPoly P c V) (f23SqPoly_ne_zero P hdeg c V) R
+    have heq : R.filter (fun s : ℤ => (f23SqPoly P c V).eval s = 0) = R :=
+      Finset.filter_true_of_mem hall
+    rw [heq] at h
+    exact le_trans h (f23SqPoly_natDegree_le P c V)
+  rw [Finset.card_eq_sum_card_fiberwise
+    (f := fun p : ℕ × ℕ => ((p.1 : ℤ) + (p.2 : ℤ))) hmaps]
+  have hfib : ∀ s ∈ R, (D.filter (fun p : ℕ × ℕ => ((p.1 : ℤ) + (p.2 : ℤ)) = s)).card ≤ 2 := by
+    intro s _
+    have hsub : D.filter (fun p : ℕ × ℕ => ((p.1 : ℤ) + (p.2 : ℤ)) = s)
+        ⊆ (A ×ˢ A).filter (fun p : ℕ × ℕ =>
+            (p.1 : ℤ) + (p.2 : ℤ) = s ∧ (p.1 : ℤ) ^ 2 + (p.2 : ℤ) ^ 2 = c) := by
+      intro p hp
+      rw [Finset.mem_filter] at hp ⊢
+      obtain ⟨hpD, hps⟩ := hp
+      rw [hD] at hpD
+      obtain ⟨hpmem, hsq, -⟩ := Finset.mem_filter.mp hpD
+      exact ⟨hpmem, hps, hsq⟩
+    exact le_trans (Finset.card_le_card hsub) (f23Sq_fibre_le_two A c s)
+  calc ∑ s ∈ R, (D.filter (fun p : ℕ × ℕ => ((p.1 : ℤ) + (p.2 : ℤ)) = s)).card
+      ≤ ∑ _s ∈ R, 2 := Finset.sum_le_sum hfib
+    _ = R.card * 2 := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ 3 * 2 := by
+        exact Nat.mul_le_mul_right _ hRle
+    _ = 6 := by norm_num
+
+/-- **The `F3` fibre over `x` is at most `18N + NF`.** Layering by the *pair* `(y j.1, y j.2)`: each pair
+costs a `pairValueFibre`; at most six pairs are degenerate (costing `3N` each) and at most `N` pairs
+exist at all. -/
+theorem f23Bad3_fibre_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4 × Fin 4) (hi : i.1 ≠ i.2) (hj : j.1 ≠ j.2) (x : Fin 4 → ℕ) :
+    ((f23Bad3 A P i j).filter (fun q => q.1 = x)).card ≤ 18 * A.card + A.card * F := by
+  classical
+  obtain ⟨p, q, hpq, hpj1, hpj2, hqj1, hqj2⟩ := exists_otherPair j.1 j.2 hj
+  have hcover := f6_otherPair_cover j.1 j.2 p q hj hpq hpj1 hpj2 hqj1 hqj2
+  set T : ℤ := ((x i.1 : ℤ)) ^ 2 + ((x i.2 : ℤ)) ^ 2 with hT
+  set V : ℤ := ∑ m, Polynomial.eval ((x m : ℤ)) P with hV
+  set Phi : ℕ × ℕ → ℤ := fun z : ℕ × ℕ =>
+    27 * (P.coeff 3) ^ 2 * (V - Polynomial.eval ((z.1 : ℤ)) P
+      - Polynomial.eval ((z.2 : ℤ)) P) - 2 * f6K P with hPhi
+  set Pc := (A ×ˢ A).filter (fun z : ℕ × ℕ => (z.1 : ℤ) ^ 2 + (z.2 : ℤ) ^ 2 = T) with hPc
+  set Dg := Pc.filter (fun z : ℕ × ℕ => Phi z = 0) with hDg
+  set Sx := (f23Bad3 A P i j).filter (fun z => z.1 = x) with hSx
+  have hDgc : Dg.card ≤ 6 := by
+    have heq : Dg = (A ×ˢ A).filter (fun z : ℕ × ℕ =>
+        (z.1 : ℤ) ^ 2 + (z.2 : ℤ) ^ 2 = T ∧ Phi z = 0) := by
+      rw [hDg, hPc, Finset.filter_filter]
+    rw [heq]
+    exact f23Sq_deg_pair_le_six A P hdeg T V
+  have hPcc : Pc.card ≤ A.card := by
+    rw [hPc]
+    exact pairSqSum_card_le A T
+  -- the pair map
+  have hmapsTo : ∀ z ∈ Sx, (z.2 j.1, z.2 j.2) ∈ Pc := by
+    intro z hz
+    rw [hSx] at hz
+    obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hz
+    obtain ⟨hzcol, hzeq⟩ := Finset.mem_filter.mp hzB
+    have hzbox : z.2 ∈ CubicSupport.D8.boxN A :=
+      (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+    have hzA : ∀ m : Fin 4, z.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hzbox m
+    have hsq : (((z.2 j.1 : ℕ) : ℤ)) ^ 2 + (((z.2 j.2 : ℕ) : ℤ)) ^ 2 = T := by
+      have h2 : (((z.1 i.1 : ℕ) : ℤ)) ^ 2 + (((z.1 i.2 : ℕ) : ℤ)) ^ 2
+          = (((z.2 j.1 : ℕ) : ℤ)) ^ 2 + (((z.2 j.2 : ℕ) : ℤ)) ^ 2 := by
+        have h3 := congrArg (fun n : ℕ => ((n : ℤ))) hzeq
+        push_cast at h3
+        exact h3
+      rw [hzx] at h2
+      rw [hT]
+      linarith [h2]
+    rw [hPc]
+    exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA j.1, hzA j.2⟩, hsq⟩
+  rw [Finset.card_eq_sum_card_fiberwise
+    (f := fun z : (Fin 4 → ℕ) × (Fin 4 → ℕ) => (z.2 j.1, z.2 j.2)) hmapsTo]
+  -- each pair slice injects into a pair value fibre
+  have hslice : ∀ z₀ ∈ Pc,
+      (Sx.filter (fun z => (z.2 j.1, z.2 j.2) = z₀)).card
+        ≤ (pairValueFibre A P (V - Polynomial.eval ((z₀.1 : ℤ)) P
+            - Polynomial.eval ((z₀.2 : ℤ)) P)).card := by
+    intro z₀ _
+    have hmemOn : ∀ z ∈ Sx.filter (fun z => (z.2 j.1, z.2 j.2) = z₀),
+        (z.2 p, z.2 q) ∈ pairValueFibre A P (V - Polynomial.eval ((z₀.1 : ℤ)) P
+          - Polynomial.eval ((z₀.2 : ℤ)) P) := by
+      intro z hz
+      obtain ⟨hzS, hzpair⟩ := Finset.mem_filter.mp hz
+      rw [hSx] at hzS
+      obtain ⟨hzB, hzx⟩ := Finset.mem_filter.mp hzS
+      obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hzB
+      obtain ⟨-, hzF0⟩ := Finset.mem_filter.mp hzcol
+      have hzbox : z.2 ∈ CubicSupport.D8.boxN A :=
+        (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).2
+      have hzA : ∀ m : Fin 4, z.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hzbox m
+      have hF0 : (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) = V := by
+        have h1 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P)
+            = (∑ m : Fin 4, Polynomial.eval ((z.2 m : ℤ)) P) := by
+          simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hzF0
+        have h2 : (∑ m : Fin 4, Polynomial.eval ((z.1 m : ℤ)) P) = V := by
+          rw [hzx]
+        linarith [h1, h2]
+      have hzj1 : z.2 j.1 = z₀.1 := by
+        have := congrArg Prod.fst hzpair
+        simpa using this
+      have hzj2 : z.2 j.2 = z₀.2 := by
+        have := congrArg Prod.snd hzpair
+        simpa using this
+      have herase1 : (∑ m ∈ ((Finset.univ : Finset (Fin 4)).erase j.1),
+          Polynomial.eval ((z.2 m : ℤ)) P) = V - Polynomial.eval ((z₀.1 : ℤ)) P := by
+        have h := Finset.sum_erase_add (Finset.univ : Finset (Fin 4))
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) (Finset.mem_univ j.1)
+        rw [hF0] at h
+        rw [show Polynomial.eval ((z.2 j.1 : ℤ)) P = Polynomial.eval ((z₀.1 : ℤ)) P by rw [hzj1]] at h
+        linarith [h]
+      have hkj : j.2 ∈ (Finset.univ : Finset (Fin 4)).erase j.1 := by
+        simp only [Finset.mem_erase, Finset.mem_univ, and_true]
+        exact hj.symm
+      have herase2 : (∑ m ∈ (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2),
+          Polynomial.eval ((z.2 m : ℤ)) P)
+          = V - Polynomial.eval ((z₀.1 : ℤ)) P - Polynomial.eval ((z₀.2 : ℤ)) P := by
+        have h := Finset.sum_erase_add ((Finset.univ : Finset (Fin 4)).erase j.1)
+          (fun m => Polynomial.eval ((z.2 m : ℤ)) P) hkj
+        rw [herase1] at h
+        rw [show Polynomial.eval ((z.2 j.2 : ℤ)) P = Polynomial.eval ((z₀.2 : ℤ)) P by rw [hzj2]] at h
+        linarith [h]
+      have hset2 : (((Finset.univ : Finset (Fin 4)).erase j.1).erase j.2)
+          = ({p, q} : Finset (Fin 4)) := by
+        ext m
+        simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
+          Finset.mem_univ, and_true, true_and]
+        constructor
+        · rintro ⟨hmj2, hmj1⟩
+          rcases hcover m with h' | h' | h' | h'
+          · exact absurd h' hmj1
+          · exact absurd h' hmj2
+          · exact Or.inl h'
+          · exact Or.inr h'
+        · rintro (rfl | rfl)
+          · exact ⟨hpj2, hpj1⟩
+          · exact ⟨hqj2, hqj1⟩
+      have hpair : Polynomial.eval ((z.2 p : ℤ)) P + Polynomial.eval ((z.2 q : ℤ)) P
+          = V - Polynomial.eval ((z₀.1 : ℤ)) P - Polynomial.eval ((z₀.2 : ℤ)) P := by
+        have h := herase2
+        rw [hset2, Finset.sum_pair hpq] at h
+        linarith [h]
+      exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hzA p, hzA q⟩, hpair⟩
+    have hinjOn : ∀ z ∈ Sx.filter (fun z => (z.2 j.1, z.2 j.2) = z₀),
+        ∀ z' ∈ Sx.filter (fun z => (z.2 j.1, z.2 j.2) = z₀),
+        (z.2 p, z.2 q) = (z'.2 p, z'.2 q) → z = z' := by
+      intro z hz z' hz' hpair
+      have hx1 : z.1 = z'.1 := by
+        rw [(Finset.mem_filter.mp (Finset.mem_filter.mp hz).1).2,
+          (Finset.mem_filter.mp (Finset.mem_filter.mp hz').1).2]
+      have hzpair : (z.2 j.1, z.2 j.2) = (z'.2 j.1, z'.2 j.2) := by
+        rw [(Finset.mem_filter.mp hz).2, (Finset.mem_filter.mp hz').2]
+      have hzj1 : z.2 j.1 = z'.2 j.1 := congrArg Prod.fst hzpair
+      have hzj2 : z.2 j.2 = z'.2 j.2 := congrArg Prod.snd hzpair
+      have hp1 : z.2 p = z'.2 p := by
+        have := congrArg Prod.fst hpair
+        simpa using this
+      have hq1 : z.2 q = z'.2 q := by
+        have := congrArg Prod.snd hpair
+        simpa using this
+      have hy : z.2 = z'.2 := by
+        funext m
+        rcases hcover m with h' | h' | h' | h'
+        · rw [h']; exact hzj1
+        · rw [h']; exact hzj2
+        · rw [h']; exact hp1
+        · rw [h']; exact hq1
+      exact Prod.ext hx1 hy
+    exact Finset.card_le_card_of_injOn (fun z => (z.2 p, z.2 q)) hmemOn hinjOn
+  -- degenerate split over the pairs
+  have hunion : Pc = Dg ∪ Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0)) := by
+    rw [hDg]
+    ext z
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hdisj : Disjoint Dg (Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0))) := by
+    rw [hDg, Finset.disjoint_left]
+    intro z h1 h2
+    exact (Finset.mem_filter.mp h2).2 (Finset.mem_filter.mp h1).2
+  calc ∑ z₀ ∈ Pc, (Sx.filter (fun z => (z.2 j.1, z.2 j.2) = z₀)).card
+      ≤ ∑ z₀ ∈ Pc, (pairValueFibre A P (V - Polynomial.eval ((z₀.1 : ℤ)) P
+          - Polynomial.eval ((z₀.2 : ℤ)) P)).card := Finset.sum_le_sum hslice
+    _ = ∑ z₀ ∈ Dg, (pairValueFibre A P (V - Polynomial.eval ((z₀.1 : ℤ)) P
+            - Polynomial.eval ((z₀.2 : ℤ)) P)).card
+          + ∑ z₀ ∈ Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0)),
+              (pairValueFibre A P (V - Polynomial.eval ((z₀.1 : ℤ)) P
+                - Polynomial.eval ((z₀.2 : ℤ)) P)).card := by
+        rw [← Finset.sum_union hdisj, ← hunion]
+    _ ≤ ∑ _z₀ ∈ Dg, (3 * A.card)
+          + ∑ _z₀ ∈ Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0)), F := by
+        refine Nat.add_le_add ?_ ?_
+        · refine Finset.sum_le_sum (fun z₀ _ => ?_)
+          exact pairValueFibre_card_le_three_mul A P hdeg _
+        · refine Finset.sum_le_sum (fun z₀ hz => ?_)
+          have hne : ¬ (Phi z₀ = 0) := (Finset.mem_filter.mp hz).2
+          exact hF _ (by
+            rw [hPhi] at hne
+            exact hne)
+    _ = Dg.card * (3 * A.card)
+          + (Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0))).card * F := by
+        rw [Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
+    _ ≤ 6 * (3 * A.card) + A.card * F := by
+        have h2 : (Pc.filter (fun z : ℕ × ℕ => ¬ (Phi z = 0))).card ≤ A.card :=
+          le_trans (Finset.card_le_card (Finset.filter_subset _ _)) hPcc
+        have h3 : (3 * A.card) ≥ 0 := Nat.zero_le _
+        nlinarith [hDgc, h2, h3]
+    _ = 18 * A.card + A.card * F := by ring
+
+/-- **Each `F3` pattern costs `N⁴(18N + NF)`** — no `x`-layer degeneracy, since `f23SqPoly` always has
+leading coefficient `27a₃³ ≠ 0`. -/
+theorem f23Bad3_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F)
+    (i j : Fin 4 × Fin 4) (hi : i.1 ≠ i.2) (hj : j.1 ≠ j.2) :
+    (f23Bad3 A P i j).card ≤ A.card ^ 4 * (18 * A.card + A.card * F) := by
+  classical
+  have hb : (CubicSupport.D8.boxN A).card = A.card ^ 4 := boxN_card' A
+  have hmapsTo : ∀ z ∈ f23Bad3 A P i j, z.1 ∈ CubicSupport.D8.boxN A := by
+    intro z hz
+    obtain ⟨hzcol, -⟩ := Finset.mem_filter.mp hz
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hzcol).1).1
+  rw [Finset.card_eq_sum_card_fiberwise hmapsTo]
+  calc ∑ x ∈ CubicSupport.D8.boxN A,
+        ((f23Bad3 A P i j).filter (fun z => z.1 = x)).card
+      ≤ ∑ _x ∈ CubicSupport.D8.boxN A, (18 * A.card + A.card * F) :=
+        Finset.sum_le_sum (fun x _ => f23Bad3_fibre_card_le A P hdeg F hF i j hi hj x)
+    _ = (CubicSupport.D8.boxN A).card * (18 * A.card + A.card * F) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 4 * (18 * A.card + A.card * F) := by rw [hb]
+
+/-- **The `F2`/`F3` row, assembled**: `144` patterns per half. -/
+theorem violF23_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F) :
+    (CubicSupport.D8.violF23 A P).card
+      ≤ 144 * (A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F))
+        + 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+  classical
+  have hidx : ∀ p ∈ f23Idx, p.1.1 ≠ p.1.2 ∧ p.2.1 ≠ p.2.2 := by
+    intro p hp
+    rw [f23Idx] at hp
+    obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hp
+    exact ⟨(Finset.mem_filter.mp hp1).2, (Finset.mem_filter.mp hp2).2⟩
+  have h1 : (∑ p ∈ f23Idx, (f23Bad2 A P p.1 p.2).card)
+      ≤ 144 * (A.card ^ 3 * (3 * A.card ^ 2)
+          + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+    calc ∑ p ∈ f23Idx, (f23Bad2 A P p.1 p.2).card
+        ≤ ∑ _p ∈ f23Idx, (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+          refine Finset.sum_le_sum (fun p hp => ?_)
+          exact f23Bad2_card_le A P hdeg F hF p.1 p.2 (hidx p hp).1 (hidx p hp).2
+      _ = f23Idx.card * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ = 144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F)) := by rw [f23Idx_card]
+  have h2 : (∑ p ∈ f23Idx, (f23Bad3 A P p.1 p.2).card)
+      ≤ 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+    calc ∑ p ∈ f23Idx, (f23Bad3 A P p.1 p.2).card
+        ≤ ∑ _p ∈ f23Idx, (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+          refine Finset.sum_le_sum (fun p hp => ?_)
+          exact f23Bad3_card_le A P hdeg F hF p.1 p.2 (hidx p hp).1 (hidx p hp).2
+      _ = f23Idx.card * (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ = 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) := by rw [f23Idx_card]
+  exact le_trans (violF23_card_le_sum A P) (Nat.add_le_add h1 h2)
+
+/-- **The `F2`/`F3` row is `N5Bound`.** Fifth instance of the `τ` absorption; the per-pattern costs
+`144·(3N⁵ + 9N⁵ + N⁵F) + 144·(18N⁵ + N⁵F)` collect to `4320N⁵ + 288N⁵F`. -/
+theorem violF23_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF23 A P) := by
+  intro ε hε
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  have hKc1 := f6PhiConst_ge_one P hdeg
+  have hKc1R : (1 : ℝ) ≤ (f6PhiConst P : ℝ) := by exact_mod_cast hKc1
+  set C1 : ℝ := 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) with hC1
+  refine ⟨288 * C1 + 4608, by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  set F : ℕ := Nat.ceil (C1 * (M : ℝ) ^ ε) with hF
+  have hFnn : (0 : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+    rw [hC1]
+    positivity
+  have hFge : C1 * (M : ℝ) ^ ε ≤ (F : ℝ) := by
+    rw [hF]
+    exact Nat.le_ceil _
+  have hFR : (F : ℝ) ≤ C1 * (M : ℝ) ^ ε + 1 := by
+    have h := Nat.ceil_lt_add_one hFnn
+    rw [hF]
+    linarith
+  have hFb : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F := by
+    intro t ht
+    by_cases hemp : (pairValueFibre A P t).Nonempty
+    · have hphi' : |f6Phi P t| ≤ f6PhiConst P * (M : ℤ) ^ 3 :=
+        f6_pairPhi_abs_le A P hdeg hM1 hA hemp
+      have hcard := pairValueFibre_card_le_f6Phi A P hdeg t ht
+      have hpos : 0 < (f6Phi P t).natAbs := by
+        rw [Int.natAbs_pos]
+        exact ht
+      have htau := hCτ _ hpos
+      have hcast : (((f6Phi P t).natAbs : ℕ) : ℝ) = ((|f6Phi P t| : ℤ) : ℝ) := by
+        have h1 : (((f6Phi P t).natAbs : ℕ) : ℤ) = |f6Phi P t| := Int.natCast_natAbs _
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) = ((((f6Phi P t).natAbs : ℕ) : ℤ) : ℝ) := by
+              push_cast
+              norm_num
+          _ = ((|f6Phi P t| : ℤ) : ℝ) := by rw [h1]
+      have hbdd : ((|f6Phi P t| : ℤ) : ℝ) ≤ (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+        have h1 : ((|f6Phi P t| : ℤ) : ℝ)
+            ≤ (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ) := by
+          exact_mod_cast hphi'
+        have h2 : (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ)
+            = (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+          push_cast
+          ring
+        linarith [h1, h2]
+      have hstep : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := by
+        rw [hcast]
+        exact Real.rpow_le_rpow (by positivity) hbdd (by linarith)
+      have hmul : ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9)
+          = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) :=
+        Real.mul_rpow (by linarith) (by positivity)
+      have hmul2 : ((M : ℝ) ^ 3) ^ (ε / 9) = (M : ℝ) ^ (ε / 3) := by
+        rw [← Real.rpow_natCast (M : ℝ) 3, ← Real.rpow_mul hMr]
+        congr 1
+        ring
+      have hsub : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := hstep
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) := hmul
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by rw [hmul2]
+      have h2r : (f6PhiConst P : ℝ) ^ (ε / 9) ≤ (f6PhiConst P : ℝ) ^ (ε / 3) :=
+        Real.rpow_le_rpow_of_exponent_le hKc1R (by linarith)
+      have h3r : (M : ℝ) ^ (ε / 3) ≤ (M : ℝ) ^ ε :=
+        Real.rpow_le_rpow_of_exponent_le hMR (by linarith)
+      have hm3 : (0 : ℝ) ≤ (M : ℝ) ^ (ε / 3) := by positivity
+      have hprod2 : (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε :=
+        mul_le_mul h2r h3r hm3 (Real.rpow_nonneg (by linarith) _)
+      have hfin : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+        have h1 : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) :=
+          mul_le_mul_of_nonneg_left htau (by norm_num)
+        have hsub2 : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := le_trans hsub hprod2
+        have h2 : 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9))
+            ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsub2 hCτpos.le)
+            (by norm_num)
+        rw [hC1]
+        calc 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) := h1
+          _ ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) := h2
+          _ = 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := by ring
+      have hcardR : ((pairValueFibre A P t).card : ℝ)
+          ≤ 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) := by
+        exact_mod_cast hcard
+      have : ((pairValueFibre A P t).card : ℝ) ≤ (F : ℝ) := by linarith [hcardR, hfin, hFge]
+      exact_mod_cast this
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hemp]
+      exact Nat.zero_le _
+  have hmain := violF23_card_le A P hdeg F hFb
+  have hNR : (0 : ℝ) ≤ (A.card : ℝ) := by positivity
+  by_cases hN : A.card = 0
+  · have hz : ((CubicSupport.D8.violF23 A P).card : ℝ) ≤ 0 := by
+      have h1 := hmain
+      have h0 : 144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F))
+          + 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) = 0 := by
+        rw [hN]
+        ring
+      rw [h0] at h1
+      exact_mod_cast h1
+    have hr : (288 * C1 + 4608) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 = 0 := by
+      rw [hN]
+      ring
+    linarith
+  · have hN1 : (1 : ℝ) ≤ (A.card : ℝ) := by
+      have h1 : 1 ≤ A.card := Nat.one_le_iff_ne_zero.mpr hN
+      exact_mod_cast h1
+    have hpow1 : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+    have hcast : ((CubicSupport.D8.violF23 A P).card : ℝ)
+        ≤ ((144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F))
+          + 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) : ℕ) : ℝ) := by
+      exact_mod_cast hmain
+    have hexp : ((144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F))
+          + 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) : ℕ) : ℝ)
+        = 4320 * (A.card : ℝ) ^ 5 + 288 * (A.card : ℝ) ^ 5 * (F : ℝ) := by
+      push_cast
+      ring
+    rw [hexp] at hcast
+    have h5n : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := pow_nonneg hNR 5
+    have t3 : 288 * (A.card : ℝ) ^ 5 * (F : ℝ)
+        ≤ 288 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+      mul_le_mul_of_nonneg_left hFR (by positivity)
+    have hm3 : (0 : ℝ) ≤ (M : ℝ) ^ ε := by positivity
+    have t4 : 288 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1)
+        = 288 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 288 * (A.card : ℝ) ^ 5 := by
+      ring
+    have hfin2 : 4320 * (A.card : ℝ) ^ 5
+          + (288 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε) + 288 * (A.card : ℝ) ^ 5)
+        ≤ (288 * C1 + 4608) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      have he : (288 * C1 + 4608) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5
+          = 288 * (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε)
+            + 4608 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by ring
+      rw [he]
+      have h4608 : 4320 * (A.card : ℝ) ^ 5 + 288 * (A.card : ℝ) ^ 5
+          ≤ 4608 * ((M : ℝ) ^ ε * (A.card : ℝ) ^ 5) := by
+        have h := mul_le_mul_of_nonneg_left hpow1 h5n
+        nlinarith [h, h5n]
+      linarith [h4608]
+    linarith [hcast, t3, t4, hfin2]
+
+/-! #### The `violCross` row: reduction to the three-variable `P`-sum energy
+
+`¬F1cross q` means `x_i = y_j` for some cross pair. The common endpoint `a := x_i = y_j` makes
+`P(a)` cancel from `F0`, so each pattern costs `N` (for `a`) times the three-variable `P`-sum energy
+`E3P`. This is `D6`-shaped — strictly weaker than the frozen four-variable `D8`. -/
+
+/-- Triples over `A`. -/
+def boxN3 (A : Finset ℕ) : Finset (Fin 3 → ℕ) := Fintype.piFinset (fun _ : Fin 3 => A)
+
+/-- **The three-variable `P`-sum energy**: ordered pairs of triples with equal `P`-sum. -/
+noncomputable def E3P (A : Finset ℕ) (P : Polynomial ℤ) : ℕ :=
+  ((boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+    (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+      = (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P))).card
+/-- **The two-variable `P`-sum energy** `E2P = ∫|Σ_{a∈A} e(αP(a))|⁴`: ordered pairs of pairs of `A`
+with equal `P`-sum. The Cauchy-Schwarz step `E3P ≤ N²·E2P` turns the `violCross` input into
+`E2P ≪_ε M^ε N²`, which is weaker than any Hua-type sixth-moment statement. -/
+noncomputable def E2P (A : Finset ℕ) (P : Polynomial ℤ) : ℕ :=
+  (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
+    (Polynomial.eval ((z.1.1 : ℤ)) P + Polynomial.eval ((z.1.2 : ℤ)) P)
+      = (Polynomial.eval ((z.2.1 : ℤ)) P + Polynomial.eval ((z.2.2 : ℤ)) P))).card
+
+/-- **Reconstruction at one coordinate**: a quadruple is determined by `x i` together with the
+coordinates away from `i`. -/
+theorem dropAt_cons (i : Fin 4) {x y : Fin 4 → ℕ} (hi : x i = y i) (h : dropAt i x = dropAt i y) :
+    x = y := by
+  funext m
+  by_cases hmi : m = i
+  · rw [hmi]
+    exact hi
+  · obtain ⟨k, hk'⟩ := exists_succAbove_eq i m (Ne.symm hmi)
+    have h1 : dropAt i x k = dropAt i y k := congrFun h k
+    simp only [dropAt, hk'] at h1
+    exact h1
+
+/-- `F0` in the `dropAt` form: the common endpoint cancels. -/
+theorem f0_dropAt_cancel (A : Finset ℕ) (P : Polynomial ℤ) {q : (Fin 4 → ℕ) × (Fin 4 → ℕ)}
+    (hq : q ∈ CubicSupport.D8.collisionSet A P) (i j : Fin 4) (hij : q.1 i = q.2 j) :
+    (∑ k : Fin 3, Polynomial.eval ((dropAt i q.1 k : ℤ)) P)
+      = (∑ k : Fin 3, Polynomial.eval ((dropAt j q.2 k : ℤ)) P) := by
+  classical
+  obtain ⟨-, hF0⟩ := Finset.mem_filter.mp hq
+  have hF0' : (∑ m : Fin 4, Polynomial.eval ((q.1 m : ℤ)) P)
+      = (∑ m : Fin 4, Polynomial.eval ((q.2 m : ℤ)) P) := by
+    simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hF0
+  rw [sum_univ_eq_add_sum_succAbove i (fun m => Polynomial.eval ((q.1 m : ℤ)) P),
+    sum_univ_eq_add_sum_succAbove j (fun m => Polynomial.eval ((q.2 m : ℤ)) P)] at hF0'
+  simp only [dropAt]
+  have hhead : Polynomial.eval ((q.1 i : ℤ)) P = Polynomial.eval ((q.2 j : ℤ)) P := by rw [hij]
+  linarith [hF0', hhead]
+
+/-- **Each `violCross` pattern costs `N · E3P`.** The injection is
+`q ↦ (q.1 i, (dropAt i q.1, dropAt j q.2))`; injectivity is `dropAt_cons` on both sides. -/
+theorem violCross_pat_card_le (A : Finset ℕ) (P : Polynomial ℤ) (i j : Fin 4) :
+    ((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.2 j)).card
+      ≤ A.card * E3P A P := by
+  classical
+  set S := (CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.2 j) with hS
+  set T := (A ×ˢ (boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+    (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+      = (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P))) with hT
+  have hmaps : ∀ q ∈ S, (q.1 i, (dropAt i q.1, dropAt j q.2)) ∈ T := by
+    intro q hq
+    rw [hS] at hq
+    obtain ⟨hqcol, hqij⟩ := Finset.mem_filter.mp hq
+    have hqbox : q.1 ∈ CubicSupport.D8.boxN A :=
+      (Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1).1
+    have hqbox2 : q.2 ∈ CubicSupport.D8.boxN A :=
+      (Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1).2
+    have hqA : ∀ m : Fin 4, q.1 m ∈ A := fun m => Fintype.mem_piFinset.mp hqbox m
+    have hqA2 : ∀ m : Fin 4, q.2 m ∈ A := fun m => Fintype.mem_piFinset.mp hqbox2 m
+    have hdrop1 : dropAt i q.1 ∈ boxN3 A := by
+      rw [boxN3]
+      exact Fintype.mem_piFinset.mpr (fun k => hqA _)
+    have hdrop2 : dropAt j q.2 ∈ boxN3 A := by
+      rw [boxN3]
+      exact Fintype.mem_piFinset.mpr (fun k => hqA2 _)
+    have hcancel := f0_dropAt_cancel A P hqcol i j hqij
+    rw [hT]
+    exact Finset.mem_product.mpr ⟨hqA i, Finset.mem_filter.mpr
+      ⟨Finset.mem_product.mpr ⟨hdrop1, hdrop2⟩, hcancel⟩⟩
+  have hinj : ∀ q ∈ S, ∀ q' ∈ S, (q.1 i, (dropAt i q.1, dropAt j q.2))
+      = (q'.1 i, (dropAt i q'.1, dropAt j q'.2)) → q = q' := by
+    intro q hq q' hq' h
+    rw [hS] at hq hq'
+    obtain ⟨-, hqij⟩ := Finset.mem_filter.mp hq
+    obtain ⟨-, hq'ij⟩ := Finset.mem_filter.mp hq'
+    have ha : q.1 i = q'.1 i := congrArg Prod.fst h
+    have hpair : (dropAt i q.1, dropAt j q.2) = (dropAt i q'.1, dropAt j q'.2) :=
+      congrArg Prod.snd h
+    have hd1 : dropAt i q.1 = dropAt i q'.1 := congrArg Prod.fst hpair
+    have hd2 : dropAt j q.2 = dropAt j q'.2 := congrArg Prod.snd hpair
+    have h1 : q.1 = q'.1 := dropAt_cons i ha hd1
+    have ha2 : q.2 j = q'.2 j := by rw [← hqij, ha, hq'ij]
+    have h2 : q.2 = q'.2 := dropAt_cons j ha2 hd2
+    exact Prod.ext h1 h2
+  refine le_trans (Finset.card_le_card_of_injOn
+    (fun q => (q.1 i, (dropAt i q.1, dropAt j q.2))) hmaps hinj) ?_
+  have hcard : T.card = A.card * E3P A P := by
+    rw [hT, E3P, Finset.card_product]
+  rw [hcard]
+
+/-- `violCross` is covered by the sixteen cross patterns. -/
+theorem violCross_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violCross A P ⊆
+      (Finset.univ.product Finset.univ).biUnion
+        (fun t : Fin 4 × Fin 4 =>
+          (CubicSupport.D8.collisionSet A P).filter (fun q => q.1 t.1 = q.2 t.2)) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F1cross] at hqnot
+  push_neg at hqnot
+  obtain ⟨i, j, hij⟩ := hqnot
+  exact Finset.mem_biUnion.mpr
+    ⟨(i, j), Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩,
+      Finset.mem_filter.mpr ⟨hqcol, hij⟩⟩
+
+/-- **The `violCross` count is at most `16 · N · E3P`.** -/
+theorem violCross_card_le (A : Finset ℕ) (P : Polynomial ℤ) :
+    (CubicSupport.D8.violCross A P).card ≤ 16 * (A.card * E3P A P) := by
+  classical
+  calc (CubicSupport.D8.violCross A P).card
+      ≤ ((Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)).biUnion
+          (fun t => (CubicSupport.D8.collisionSet A P).filter
+            (fun q => q.1 t.1 = q.2 t.2))).card :=
+        Finset.card_le_card (violCross_subset_biUnion A P)
+    _ ≤ ∑ t ∈ (Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)),
+          ((CubicSupport.D8.collisionSet A P).filter
+            (fun q => q.1 t.1 = q.2 t.2)).card :=
+        Finset.card_biUnion_le
+    _ ≤ ∑ _t ∈ (Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)),
+          (A.card * E3P A P) :=
+        Finset.sum_le_sum (fun t _ => violCross_pat_card_le A P t.1 t.2)
+    _ = (Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)).card
+          * (A.card * E3P A P) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = 16 * (A.card * E3P A P) := by
+        have h16 : (Finset.univ.product Finset.univ : Finset (Fin 4 × Fin 4)).card = 16 := by
+          simp [Finset.card_product, Fintype.card_prod, Fintype.card_fin]
+        rw [h16]
+
+/-- **The `violCross` row, conditional on a three-variable `P`-sum energy bound.**
+
+The remaining input is `E3P A P ≪_ε M^ε · N³`. Since `violCross` costs `16·N·E3P` and `N5Bound`
+only asks for `N⁵`, the exponent `N⁴` would already suffice — the hypothesis here is one power
+stronger than necessary.
+
+**This is *not* Hua's lemma.** Hua is an interval statement (`Σ_{x≤N}`), whereas `A ⊆ [1,M]`
+here is an arbitrary subset. The interval version only yields `E3P ≪ M^{3+ε}`, which suffices just
+for dense `A` (`N ≳ M^{3/4}`). The intended sharper route is the Cauchy-Schwarz step
+`E3P ≤ N²·E2P` followed by `E2P ≪_ε M^ε N²` (the fourth moment). Either way the input is strictly
+weaker than the frozen four-variable `D8`. -/
+theorem violCross_N5Bound_of_E3P (P : Polynomial ℤ)
+    (hE : ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M → ∀ A : Finset ℕ,
+      A ⊆ Finset.Icc 1 M → (E3P A P : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violCross A P) := by
+  classical
+  intro ε hε
+  obtain ⟨C, hCpos, hC⟩ := hE ε hε
+  refine ⟨16 * C, by positivity, ?_⟩
+  intro M hM A hA
+  have hbound := violCross_card_le A P
+  have hE3 := hC M hM A hA
+  have hcast : ((CubicSupport.D8.violCross A P).card : ℝ)
+      ≤ 16 * ((A.card : ℝ) * (E3P A P : ℝ)) := by
+    have h' : ((16 * (A.card * E3P A P) : ℕ) : ℝ)
+        = 16 * ((A.card : ℝ) * (E3P A P : ℝ)) := by
+      push_cast
+      ring
+    calc ((CubicSupport.D8.violCross A P).card : ℝ)
+        ≤ ((16 * (A.card * E3P A P) : ℕ) : ℝ) := by exact_mod_cast hbound
+      _ = 16 * ((A.card : ℝ) * (E3P A P : ℝ)) := h'
+  have hNR : (0 : ℝ) ≤ (A.card : ℝ) := by positivity
+  have hMR : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  have hmε : (0 : ℝ) ≤ (M : ℝ) ^ ε := by positivity
+  by_cases hN : A.card = 0
+  · have h1 : ((A.card : ℝ) * (E3P A P : ℝ)) = 0 := by
+      rw [hN]
+      ring
+    have h2 : (16 * C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5) = 0 := by
+      rw [hN]
+      ring
+    rw [h2]
+    have hh := hcast
+    rw [h1] at hh
+    linarith [hh]
+  · have hN1 : (1 : ℝ) ≤ (A.card : ℝ) := by
+      have h : 1 ≤ A.card := Nat.one_le_iff_ne_zero.mpr hN
+      exact_mod_cast h
+    have hstep : 16 * ((A.card : ℝ) * (E3P A P : ℝ))
+        ≤ 16 * ((A.card : ℝ) * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 3)) := by
+      have hh : (A.card : ℝ) * (E3P A P : ℝ)
+          ≤ (A.card : ℝ) * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 3) :=
+        mul_le_mul_of_nonneg_left hE3 hNR
+      linarith [hh]
+    have hpow : (A.card : ℝ) ^ 4 ≤ (A.card : ℝ) ^ 5 := by
+      have h := pow_le_pow_right₀ hN1 (by norm_num : 4 ≤ 5)
+      exact h
+    have hfin : 16 * ((A.card : ℝ) * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 3))
+        ≤ 16 * C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      have h4 : (A.card : ℝ) * ((A.card : ℝ) ^ 3) = (A.card : ℝ) ^ 4 := by ring
+      have : 16 * ((A.card : ℝ) * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 3))
+          = 16 * C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 4 := by ring
+      rw [this]
+      have hcc : (0 : ℝ) ≤ 16 * C * (M : ℝ) ^ ε := by positivity
+      exact mul_le_mul_of_nonneg_left hpow hcc
+    linarith [hcast, hstep, hfin]
+
 /-! #### The `F5` row: the witness-triple count (CMR `01_D8_*` §4)
 
 CMR fixes `x₁, x₂`, puts `h = P(x₁) + P(x₂)`, and observes that for `h ≠ 0` the pairs
@@ -7798,6 +11052,1513 @@ theorem sq_pair_energy_eq (A : Finset ℤ) :
         * ((A ×ˢ A).filter (fun p : ℤ × ℤ => p.1 ^ 2 + p.2 ^ 2 = t)).card
       from Finset.card_product _ _]
   ring
+
+/-! #### The Cauchy–Schwarz step `E3P ≤ N² · E2P` (Young's inequality for `r₃ = r₂ * r₁`)
+
+`r₃(t)` counts the triples of `A` whose `P`-values sum to `t`, `r₂(u)` the pairs. Splitting a triple
+by its last coordinate gives `r₃(t) = Σ_{c∈A} r₂(t − P(c))`; Cauchy–Schwarz over the `|A|` terms
+then gives `r₃(t)² ≤ N · Σ_c r₂(t − P(c))²`, and summing over `t` and exchanging the order of
+summation gives `E3P ≤ N² · E2P`. -/
+
+/-- The `P`-value sum of a triple. -/
+def Psum3 (P : Polynomial ℤ) (z : Fin 3 → ℕ) : ℤ :=
+  ∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P
+
+/-- The `P`-value sum of a pair. -/
+def Psum2 (P : Polynomial ℤ) (p : ℕ × ℕ) : ℤ :=
+  Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P
+
+/-- The `P`-value sums attained by triples of `A`. -/
+def im3 (A : Finset ℕ) (P : Polynomial ℤ) : Finset ℤ :=
+  (boxN3 A).image (Psum3 P)
+
+/-- The `P`-value sums attained by pairs of `A`. -/
+def im2 (A : Finset ℕ) (P : Polynomial ℤ) : Finset ℤ :=
+  (A ×ˢ A).image (Psum2 P)
+
+/-- The number of triples of `A` with `P`-value sum `t`. -/
+noncomputable def r3 (A : Finset ℕ) (P : Polynomial ℤ) (t : ℤ) : ℕ :=
+  ((boxN3 A).filter (fun z => Psum3 P z = t)).card
+
+/-- The number of pairs of `A` with `P`-value sum `u`. -/
+noncomputable def r2 (A : Finset ℕ) (P : Polynomial ℤ) (u : ℤ) : ℕ :=
+  ((A ×ˢ A).filter (fun p => Psum2 P p = u)).card
+
+/-- `E3P = Σ_t r₃(t)²`. -/
+theorem E3P_eq_sum_r3 (A : Finset ℕ) (P : Polynomial ℤ) :
+    E3P A P = ∑ t ∈ im3 A P, (r3 A P t) ^ 2 := by
+  unfold E3P im3 r3 Psum3
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := (boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+      (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+        = (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P)))
+    (f := fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) => ∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+    (t := (boxN3 A).image (fun z : Fin 3 → ℕ => ∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P))
+    (fun z hz => Finset.mem_image_of_mem _
+      (Finset.mem_product.mp (Finset.mem_filter.mp hz).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun t _ => ?_)
+  have hfib : (((boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+        (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+          = (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P))).filter
+        (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+          (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P) = t))
+      = ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+            (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t))
+        ×ˢ ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+            (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)) := by
+    have hstep1 : (((boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+          (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P)
+            = (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P))).filter
+          (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+            (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P) = t))
+        = (boxN3 A ×ˢ boxN3 A).filter (fun z : (Fin 3 → ℕ) × (Fin 3 → ℕ) =>
+            (∑ k : Fin 3, Polynomial.eval ((z.1 k : ℤ)) P) = t
+              ∧ (∑ k : Fin 3, Polynomial.eval ((z.2 k : ℤ)) P) = t) := by
+      rw [Finset.filter_filter]
+      refine Finset.filter_congr ?_
+      rintro ⟨z1, z2⟩ -
+      simp only
+      constructor
+      · rintro ⟨h1, h2⟩
+        exact ⟨h2, h1 ▸ h2⟩
+      · rintro ⟨h1, h2⟩
+        exact ⟨h1.trans h2.symm, h1⟩
+    have hstep2 := Finset.filter_product (s := boxN3 A) (t := boxN3 A)
+      (p := fun z : Fin 3 → ℕ => (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)
+      (q := fun z : Fin 3 → ℕ => (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)
+    rw [hstep1, hstep2]
+  rw [hfib, show (((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+        (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t))
+      ×ˢ ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+        (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t))).card
+      = ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+          (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)).card
+        * ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+          (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)).card
+      from Finset.card_product _ _]
+  ring
+
+/-- `E2P = Σ_u r₂(u)²`. -/
+theorem E2P_eq_sum_r2 (A : Finset ℕ) (P : Polynomial ℤ) :
+    E2P A P = ∑ u ∈ im2 A P, (r2 A P u) ^ 2 := by
+  unfold E2P im2 r2 Psum2
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
+      (Polynomial.eval ((z.1.1 : ℤ)) P + Polynomial.eval ((z.1.2 : ℤ)) P)
+        = (Polynomial.eval ((z.2.1 : ℤ)) P + Polynomial.eval ((z.2.2 : ℤ)) P)))
+    (f := fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
+      Polynomial.eval ((z.1.1 : ℤ)) P + Polynomial.eval ((z.1.2 : ℤ)) P)
+    (t := (A ×ˢ A).image (fun p : ℕ × ℕ =>
+      Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P))
+    (fun z hz => Finset.mem_image_of_mem _
+      (Finset.mem_product.mp (Finset.mem_filter.mp hz).1).1)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun u _ => ?_)
+  have hfib : ((((A ×ˢ A) ×ˢ (A ×ˢ A)).filter (fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
+        (Polynomial.eval ((z.1.1 : ℤ)) P + Polynomial.eval ((z.1.2 : ℤ)) P)
+          = (Polynomial.eval ((z.2.1 : ℤ)) P + Polynomial.eval ((z.2.2 : ℤ)) P))).filter
+        (fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
+          (Polynomial.eval ((z.1.1 : ℤ)) P + Polynomial.eval ((z.1.2 : ℤ)) P) = u))
+      = (((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+            Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+            Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u))) := by
+    ext z
+    simp only [Finset.mem_filter, Finset.mem_product]
+    constructor
+    · intro h
+      obtain ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, h5⟩, h6⟩ := h
+      exact ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, by omega⟩⟩
+    · intro h
+      obtain ⟨⟨⟨h1, h2⟩, h6⟩, ⟨⟨h3, h4⟩, h7⟩⟩ := h
+      exact ⟨⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, by omega⟩, h6⟩
+  rw [hfib, show ((((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+          Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u))
+        ×ˢ ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+          Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u)))).card
+      = ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+          Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u)).card
+        * ((A ×ˢ A).filter (fun p : ℕ × ℕ =>
+          Polynomial.eval ((p.1 : ℤ)) P + Polynomial.eval ((p.2 : ℤ)) P = u)).card
+      from Finset.card_product _ _]
+  ring
+
+/-- A nonzero pair fibre forces the value to be attained. -/
+theorem r2_ne_zero_mem_im2 {A : Finset ℕ} {P : Polynomial ℤ} {u : ℤ}
+    (h : r2 A P u ≠ 0) : u ∈ im2 A P := by
+  classical
+  unfold r2 at h
+  obtain ⟨p, hp⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero h)
+  obtain ⟨hpbox, hpeq⟩ := Finset.mem_filter.mp hp
+  exact Finset.mem_image.mpr ⟨p, hpbox, hpeq⟩
+
+/-- **Splitting a triple by its last coordinate**: `r₃(t) = Σ_{c ∈ A} r₂(t − P(c))`. -/
+theorem r3_eq_sum_r2 (A : Finset ℕ) (P : Polynomial ℤ) (t : ℤ) :
+    r3 A P t = ∑ c ∈ A, r2 A P (t - Polynomial.eval ((c : ℤ)) P) := by
+  classical
+  unfold r3 r2 Psum3 Psum2
+  have hcard := Finset.card_eq_sum_card_fiberwise
+    (s := (boxN3 A).filter (fun z : Fin 3 → ℕ =>
+      (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t))
+    (f := fun z : Fin 3 → ℕ => z 2)
+    (t := A)
+    (fun z hz => by
+      have hbox := (Finset.mem_filter.mp hz).1
+      exact Fintype.mem_piFinset.mp hbox 2)
+  rw [hcard]
+  refine Finset.sum_congr rfl (fun c _ => ?_)
+  have hfib : ((boxN3 A).filter (fun z : Fin 3 → ℕ =>
+        (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t)).filter (fun z => z 2 = c)
+      = (boxN3 A).filter (fun z : Fin 3 → ℕ =>
+          (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P) = t ∧ z 2 = c) := by
+    ext z
+    simp only [Finset.mem_filter]
+    exact ⟨fun h => ⟨h.1.1, h.1.2, h.2⟩, fun h => ⟨⟨h.1, h.2.1⟩, h.2.2⟩⟩
+  rw [hfib]
+  refine Finset.card_bij (fun z _ => (z 0, z 1)) ?_ ?_ ?_
+  · intro z hz
+    obtain ⟨hbox, hsum, hlast⟩ := Finset.mem_filter.mp hz
+    have h0 : z 0 ∈ A := Fintype.mem_piFinset.mp hbox 0
+    have h1 : z 1 ∈ A := Fintype.mem_piFinset.mp hbox 1
+    refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨h0, h1⟩, ?_⟩
+    have h3 : (∑ k : Fin 3, Polynomial.eval ((z k : ℤ)) P)
+        = Polynomial.eval ((z 0 : ℤ)) P + Polynomial.eval ((z 1 : ℤ)) P
+          + Polynomial.eval ((z 2 : ℤ)) P := by
+      rw [Fin.sum_univ_three]
+    rw [h3, hlast] at hsum
+    simp only [Psum2]
+    linarith
+  · intro z hz z' hz' heq
+    obtain ⟨-, -, hlast⟩ := Finset.mem_filter.mp hz
+    obtain ⟨-, -, hlast'⟩ := Finset.mem_filter.mp hz'
+    have e0 : z 0 = z' 0 := by simpa using congrArg Prod.fst heq
+    have e1 : z 1 = z' 1 := by simpa using congrArg Prod.snd heq
+    funext k
+    have h2 : z 2 = z' 2 := hlast.trans hlast'.symm
+    match k with
+    | ⟨0, _⟩ => exact e0
+    | ⟨1, _⟩ => exact e1
+    | ⟨2, _⟩ => exact h2
+  · intro w hw
+    obtain ⟨hwbox, hwp⟩ := Finset.mem_filter.mp hw
+    obtain ⟨hw0, hw1⟩ := Finset.mem_product.mp hwbox
+    refine ⟨![w.1, w.2, c], ?_, ?_⟩
+    · refine Finset.mem_filter.mpr ⟨?_, ?_⟩
+      · refine Fintype.mem_piFinset.mpr ?_
+        intro k
+        refine Fin.cases (by simpa using hw0) (fun k' => ?_) k
+        refine Fin.cases (by simpa using hw1) (fun _ => by simpa using ‹c ∈ A›) k'
+      · rw [Fin.sum_univ_three]
+        have e0 : (![w.1, w.2, c] : Fin 3 → Nat) 0 = w.1 := rfl
+        have e1 : (![w.1, w.2, c] : Fin 3 → Nat) 1 = w.2 := rfl
+        have e2 : (![w.1, w.2, c] : Fin 3 → Nat) 2 = c := rfl
+        refine ⟨?_, rfl⟩
+        have hwp' : Polynomial.eval ((w.1 : ℤ)) P + Polynomial.eval ((w.2 : ℤ)) P
+            = t - Polynomial.eval ((c : ℤ)) P := hwp
+        rw [e0, e1, e2]
+        linarith [hwp']
+    · simp
+
+/-- **The Cauchy–Schwarz step**: `E3P ≤ N² · E2P`. -/
+theorem E3P_le_Nsq_mul_E2P (A : Finset ℕ) (P : Polynomial ℤ) :
+    E3P A P ≤ A.card ^ 2 * E2P A P := by
+  classical
+  have hshift : ∀ c : ℕ, (∑ t ∈ im3 A P,
+        (r2 A P (t - Polynomial.eval ((c : ℤ)) P)) ^ 2)
+      ≤ ∑ u ∈ im2 A P, (r2 A P u) ^ 2 := by
+    intro c
+    set d : ℤ := Polynomial.eval ((c : ℤ)) P with hd
+    -- terms with `t - d` unattached vanish, so only the filtered part counts
+    have hfilter : (∑ t ∈ (im3 A P).filter (fun t => r2 A P (t - d) ≠ 0),
+          (r2 A P (t - d)) ^ 2)
+        = ∑ t ∈ im3 A P, (r2 A P (t - d)) ^ 2 := by
+      refine Finset.sum_filter_of_ne ?_
+      intro t _ htne
+      intro h0
+      exact htne (by rw [h0]; ring)
+    -- the shift is injective on `im3` and lands in `im2` on the nonzero part
+    have hinj : ∀ t ∈ (im3 A P).filter (fun t => r2 A P (t - d) ≠ 0),
+        ∀ t' ∈ (im3 A P).filter (fun t => r2 A P (t - d) ≠ 0),
+        t - d = t' - d → t = t' := by
+      intro t _ t' _ heq
+      linarith
+    have himage : ((im3 A P).filter (fun t => r2 A P (t - d) ≠ 0)).image (fun t => t - d)
+        ⊆ im2 A P := by
+      intro u hu
+      obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp hu
+      exact r2_ne_zero_mem_im2 (Finset.mem_filter.mp ht).2
+    calc (∑ t ∈ im3 A P, (r2 A P (t - d)) ^ 2)
+        = ∑ t ∈ (im3 A P).filter (fun t => r2 A P (t - d) ≠ 0),
+            (r2 A P (t - d)) ^ 2 := hfilter.symm
+      _ = ∑ u ∈ ((im3 A P).filter (fun t => r2 A P (t - d) ≠ 0)).image (fun t => t - d),
+            (r2 A P u) ^ 2 := by
+          rw [← Finset.sum_image (f := fun u : ℤ => (r2 A P u) ^ 2)
+            (g := fun t : ℤ => t - d)]
+          · intro t ht t' ht' heq
+            exact hinj t ht t' ht' heq
+      _ ≤ ∑ u ∈ im2 A P, (r2 A P u) ^ 2 :=
+          Finset.sum_le_sum_of_subset_of_nonneg himage (fun _ _ _ => Nat.zero_le _)
+  -- Cauchy–Schwarz on the last coordinate, then exchange the sums
+  have step : ∀ t : ℤ,
+      (r3 A P t) ^ 2 ≤ A.card * ∑ c ∈ A, (r2 A P (t - Polynomial.eval ((c : ℤ)) P)) ^ 2 := by
+    intro t
+    rw [r3_eq_sum_r2]
+    have h := Finset.sum_mul_sq_le_sq_mul_sq (s := A) (f := fun _ : ℕ => (1 : ℕ))
+      (g := fun c : ℕ => r2 A P (t - Polynomial.eval ((c : ℤ)) P))
+    simpa using h
+  calc E3P A P = ∑ t ∈ im3 A P, (r3 A P t) ^ 2 := by rw [E3P_eq_sum_r3]
+    _ ≤ ∑ t ∈ im3 A P, A.card * ∑ c ∈ A,
+          (r2 A P (t - Polynomial.eval ((c : ℤ)) P)) ^ 2 :=
+        Finset.sum_le_sum (fun t _ => step t)
+    _ = A.card * ∑ t ∈ im3 A P, ∑ c ∈ A,
+          (r2 A P (t - Polynomial.eval ((c : ℤ)) P)) ^ 2 := by
+        rw [Finset.mul_sum]
+    _ = A.card * ∑ c ∈ A, ∑ t ∈ im3 A P,
+          (r2 A P (t - Polynomial.eval ((c : ℤ)) P)) ^ 2 := by
+        rw [Finset.sum_comm]
+    _ ≤ A.card * ∑ c ∈ A, ∑ u ∈ im2 A P, (r2 A P u) ^ 2 := by
+        refine Nat.mul_le_mul_left _ (Finset.sum_le_sum (fun c _ => hshift c))
+    _ = A.card * ∑ c ∈ A, E2P A P := by
+        rw [E2P_eq_sum_r2]
+    _ = A.card * (A.card * E2P A P) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 2 * E2P A P := by ring
+
+/-- **The `violCross` row, conditional on the two-variable `P`-sum energy bound.**
+
+The single remaining input is
+
+`E2P A P ≪_ε M^ε · N²`
+
+for arbitrary `A ⊆ [1,M]` with `N = |A|` — the fourth moment `∫|Σ_{a∈A} e(αP(a))|⁴`. This is
+strictly weaker than **any** Hua-type sixth-moment statement, and it is *not* implied by Hua's
+interval lemma alone (that only yields `M^{2+ε}`, enough only for dense `A`).
+
+The chain is
+
+`|violCross| ≤ 16·N·E3P ≤ 16·N³·E2P`  (the middle step is `E3P_le_Nsq_mul_E2P`),
+
+so `16·N³·(C·M^ε·N²) = 16C·M^ε·N⁵` — exactly the `N5Bound` shape, with no case split needed. -/
+theorem violCross_N5Bound_of_E2P (P : Polynomial ℤ)
+    (hE : ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M → ∀ A : Finset ℕ,
+      A ⊆ Finset.Icc 1 M → (E2P A P : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violCross A P) := by
+  classical
+  intro ε hε
+  obtain ⟨C, hCpos, hC⟩ := hE ε hε
+  refine ⟨16 * C, by positivity, ?_⟩
+  intro M hM A hA
+  have hbound := violCross_card_le A P
+  have hcs := E3P_le_Nsq_mul_E2P A P
+  have hE2 := hC M hM A hA
+  have hNat : (CubicSupport.D8.violCross A P).card ≤ 16 * (A.card ^ 3 * E2P A P) := by
+    refine le_trans hbound ?_
+    have h1 : A.card * E3P A P ≤ A.card * (A.card ^ 2 * E2P A P) :=
+      Nat.mul_le_mul_left _ hcs
+    have h2 : A.card * (A.card ^ 2 * E2P A P) = A.card ^ 3 * E2P A P := by ring
+    calc 16 * (A.card * E3P A P) ≤ 16 * (A.card * (A.card ^ 2 * E2P A P)) :=
+          Nat.mul_le_mul_left 16 h1
+      _ = 16 * (A.card ^ 3 * E2P A P) := by rw [h2]
+  have hcast : ((CubicSupport.D8.violCross A P).card : ℝ)
+      ≤ 16 * ((A.card : ℝ) ^ 3 * (E2P A P : ℝ)) := by
+    have h' : ((16 * (A.card ^ 3 * E2P A P) : ℕ) : ℝ)
+        = 16 * ((A.card : ℝ) ^ 3 * (E2P A P : ℝ)) := by
+      push_cast
+      ring
+    calc ((CubicSupport.D8.violCross A P).card : ℝ)
+        ≤ ((16 * (A.card ^ 3 * E2P A P) : ℕ) : ℝ) := by exact_mod_cast hNat
+      _ = 16 * ((A.card : ℝ) ^ 3 * (E2P A P : ℝ)) := h'
+  have hstep : 16 * ((A.card : ℝ) ^ 3 * (E2P A P : ℝ))
+      ≤ 16 * ((A.card : ℝ) ^ 3 * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2)) := by
+    have hh : (A.card : ℝ) ^ 3 * (E2P A P : ℝ)
+        ≤ (A.card : ℝ) ^ 3 * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2) :=
+      mul_le_mul_of_nonneg_left hE2 (by positivity)
+    linarith [hh]
+  have hfin : 16 * ((A.card : ℝ) ^ 3 * (C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2))
+      = 16 * C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by ring
+  linarith [hcast, hstep, hfin]
+
+/-- **The `violF1` row, assembled from the three pieces.** `violF1 ⊆ violCross ∪ sameL ∪ sameR`, so
+the row follows from three `N5Bound` inputs. This makes the remaining gap explicit and separable:
+
+* `violCross` is discharged by `violCross_N5Bound_of_E2P` (the subset `P`-sum energy input);
+* `violF1SameL` / `violF1SameR` still need the **degenerate-key count**: `pairValueFibre` is only
+  `M^ε`-bounded away from the roots of `Φ`, and the keys whose `t₀` lands on a root have to be
+  counted separately (the `degenKeySet` shape of the `F4` row), because the uniform `F` in
+  `violF1_card_le_add_cross` can only be taken to be `3N` as it stands. -/
+theorem violF1_N5Bound_of_pieces (P : Polynomial ℤ)
+    (hC : CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violCross A P))
+    (hL : CubicSupport.D8.N5Bound (fun A => violF1SameL A P))
+    (hR : CubicSupport.D8.N5Bound (fun A => violF1SameR A P)) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF1 A P) := by
+  classical
+  intro ε hε
+  obtain ⟨C1, hC1pos, hC1⟩ := hC ε hε
+  obtain ⟨C2, hC2pos, hC2⟩ := hL ε hε
+  obtain ⟨C3, hC3pos, hC3⟩ := hR ε hε
+  refine ⟨C1 + C2 + C3, by positivity, ?_⟩
+  intro M hM A hA
+  have h1 := hC1 M hM A hA
+  have h2 := hC2 M hM A hA
+  have h3 := hC3 M hM A hA
+  have hnat : (CubicSupport.D8.violF1 A P).card
+      ≤ (CubicSupport.D8.violCross A P).card
+        + (violF1SameL A P).card + (violF1SameR A P).card := by
+    have hs := Finset.card_le_card (violF1_subset_violCross_union_same A P)
+    have hu1 := Finset.card_union_le (CubicSupport.D8.violCross A P)
+      (violF1SameL A P ∪ violF1SameR A P)
+    have hu2 := Finset.card_union_le (violF1SameL A P) (violF1SameR A P)
+    omega
+  have hsum : ((CubicSupport.D8.violF1 A P).card : ℝ)
+      ≤ ((CubicSupport.D8.violCross A P).card : ℝ)
+        + (violF1SameL A P).card + (violF1SameR A P).card := by
+    exact_mod_cast hnat
+  have hmε : (0 : ℝ) ≤ (M : ℝ) ^ ε := by positivity
+  have h5 : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := by positivity
+  nlinarith [h1, h2, h3, hsum, hmε, h5]
+
+/-- The `F1` same-side fibre key: the coordinates of `q.1` away from `i`, together with the first two
+coordinates of `q.2`. The remaining information is the pair `(q.2 2, q.2 3)`. -/
+def sameSideKey (i : Fin 4) (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : (Fin 3 → ℕ) × (ℕ × ℕ) :=
+  (dropAt i q.1, (q.2 0, q.2 1))
+
+/-- The `P`-sum left for the two free coordinates, as a function of the fibre key. This is the `t₀`
+that `hF` is applied to in `sameSide_left_pair_card_le`. -/
+noncomputable def sameSideT0 (i j : Fin 4) (hij : i ≠ j) (P : Polynomial ℤ)
+    (k : (Fin 3 → ℕ) × (ℕ × ℕ)) : ℤ :=
+  (∑ m : Fin 3, Polynomial.eval ((k.1 m : ℤ)) P)
+    + Polynomial.eval ((k.1 (repIdx i j hij) : ℤ)) P
+    - Polynomial.eval ((k.2.1 : ℤ)) P - Polynomial.eval ((k.2.2 : ℤ)) P
+
+/-- **At most `3N⁴` keys are degenerate.** Since `f6Phi P t` is *linear* in `t` with coefficient
+`27a₃² ≠ 0`, the condition `f6Phi P (sameSideT0 k) = 0` pins the pair `(k.2.1, k.2.2)` to a single
+`P`-sum. Fixing `k.1` (at most `N³` choices) leaves a `pairValueFibre`, which costs at most `3N`.
+
+This is what makes the `F1` same-side row `N⁵` rather than `N⁶`: the degenerate keys are an
+`N⁴`-sized exception, and the `3N` fibre bound blows them up only to `9N⁵`. -/
+theorem sameSideT0_degenerate_card_le (i j : Fin 4) (hij : i ≠ j) (A : Finset ℕ)
+    (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    ((boxN3 A ×ˢ (A ×ˢ A)).filter
+      (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => f6Phi P (sameSideT0 i j hij P k) = 0)).card
+      ≤ 3 * A.card ^ 4 := by
+  classical
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  set K := (boxN3 A ×ˢ (A ×ˢ A)).filter
+    (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => f6Phi P (sameSideT0 i j hij P k) = 0) with hK
+  have hbox3 : (boxN3 A).card = A.card ^ 3 := by
+    rw [boxN3, Fintype.card_piFinset]
+    simp [Finset.prod_const]
+  have hmapsTo : ∀ k ∈ K, k.1 ∈ boxN3 A := by
+    intro k hk
+    rw [hK] at hk
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hk).1).1
+  rw [Finset.card_eq_sum_card_fiberwise
+    (f := fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1) hmapsTo]
+  have hfib : ∀ u ∈ boxN3 A, (K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u)).card
+      ≤ 3 * A.card := by
+    intro u _
+    set C : ℤ := (∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+      + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P with hC
+    set w : ℤ := 27 * (P.coeff 3) ^ 2 * C
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) with hw
+    by_cases hex : ∃ t : ℤ, 27 * (P.coeff 3) ^ 2 * t = w
+    · obtain ⟨t, ht⟩ := hex
+      have hinj : ∀ k ∈ K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u),
+          ∀ k' ∈ K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u), k.2 = k'.2 → k = k' := by
+        intro k hk k' hk' h
+        have h1 : k.1 = u := (Finset.mem_filter.mp hk).2
+        have h2 : k'.1 = u := (Finset.mem_filter.mp hk').2
+        have h3 : k.1 = k'.1 := by rw [h1, h2]
+        exact Prod.ext h3 h
+      have hmem : ∀ k ∈ K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u),
+          k.2 ∈ pairValueFibre A P t := by
+        intro k hk
+        obtain ⟨hkK, hku⟩ := Finset.mem_filter.mp hk
+        rw [hK] at hkK
+        obtain ⟨hkbox, hkdeg⟩ := Finset.mem_filter.mp hkK
+        obtain ⟨-, hk2⟩ := Finset.mem_product.mp hkbox
+        obtain ⟨hk2a, hk2b⟩ := Finset.mem_product.mp hk2
+        -- f6Phi 是线性的
+        have hlin := f6Phi_eq_valueSumArg P (sameSideT0 i j hij P k)
+        have hk0 : 27 * (P.coeff 3) ^ 2 * ((∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+              + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P
+              - Polynomial.eval ((k.2.1 : ℤ)) P - Polynomial.eval ((k.2.2 : ℤ)) P)
+            - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+              - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) = 0 := by
+          have hs : sameSideT0 i j hij P k
+              = (∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+                + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P
+                - Polynomial.eval ((k.2.1 : ℤ)) P
+                - Polynomial.eval ((k.2.2 : ℤ)) P := by
+            rw [sameSideT0, hku]
+          rw [hs] at hlin hkdeg
+          linarith [hlin, hkdeg]
+        have hkey : 27 * (P.coeff 3) ^ 2
+            * (Polynomial.eval ((k.2.1 : ℤ)) P + Polynomial.eval ((k.2.2 : ℤ)) P)
+            = 27 * (P.coeff 3) ^ 2 * t := by
+          have hw' : w = 27 * (P.coeff 3) ^ 2 * C
+              - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+                - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) := hw
+          have hC' : C = (∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+              + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P := hC
+          rw [hC'] at hw'
+          ring_nf at hk0 ⊢
+          linarith [hk0, ht, hw']
+        have hpt : Polynomial.eval ((k.2.1 : ℤ)) P + Polynomial.eval ((k.2.2 : ℤ)) P = t :=
+          mul_left_cancel₀ (show (27 : ℤ) * (P.coeff 3) ^ 2 ≠ 0 from by
+            have : (27 : ℤ) ≠ 0 := by norm_num
+            exact mul_ne_zero this (pow_ne_zero 2 ha3)) hkey
+        exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hk2a, hk2b⟩, hpt⟩
+      calc (K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u)).card
+          ≤ (pairValueFibre A P t).card :=
+            Finset.card_le_card_of_injOn (fun k => k.2) hmem hinj
+        _ ≤ 3 * A.card := pairValueFibre_card_le_three_mul A P hdeg t
+    · push_neg at hex
+      have hempty : K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u) = ∅ := by
+        rw [← Finset.not_nonempty_iff_eq_empty]
+        rintro ⟨k, hk⟩
+        obtain ⟨hkK, hku⟩ := Finset.mem_filter.mp hk
+        rw [hK] at hkK
+        obtain ⟨-, hkdeg⟩ := Finset.mem_filter.mp hkK
+        have hlin := f6Phi_eq_valueSumArg P (sameSideT0 i j hij P k)
+        have hs : sameSideT0 i j hij P k
+            = (∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+              + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P
+              - Polynomial.eval ((k.2.1 : ℤ)) P
+              - Polynomial.eval ((k.2.2 : ℤ)) P := by
+          rw [sameSideT0, hku]
+        rw [hs] at hlin hkdeg
+        have hC' : C = (∑ m : Fin 3, Polynomial.eval ((u m : ℤ)) P)
+            + Polynomial.eval ((u (repIdx i j hij) : ℤ)) P := hC
+        have hw' : w = 27 * (P.coeff 3) ^ 2 * C
+            - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+              - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) := hw
+        rw [hC'] at hw'
+        have hE : 27 * (P.coeff 3) ^ 2
+            * (Polynomial.eval ((k.2.1 : ℤ)) P
+              + Polynomial.eval ((k.2.2 : ℤ)) P) = w := by
+          ring_nf at hlin hkdeg hw' ⊢
+          linarith [hlin, hkdeg, hw']
+        exact hex _ hE
+      rw [hempty, Finset.card_empty]
+      exact Nat.zero_le _
+  calc ∑ u ∈ boxN3 A, (K.filter (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => k.1 = u)).card
+      ≤ ∑ _u ∈ boxN3 A, (3 * A.card) := Finset.sum_le_sum hfib
+    _ = (boxN3 A).card * (3 * A.card) := by rw [Finset.sum_const, smul_eq_mul]
+    _ = A.card ^ 3 * (3 * A.card) := by rw [hbox3]
+    _ = 3 * A.card ^ 4 := by ring
+
+/-- **The same-side fibre injects into a two-variable value fibre**, uniformly in the carrier set.
+
+Given any `S ⊆ collisionSet` all of whose elements repeat on the left at `(i, j)`, the fibre of the
+key `sameSideKey i` over `k` embeds into `pairValueFibre A P (sameSideT0 k)` via
+`q ↦ (q.2 2, q.2 3)`:
+
+* `q.1` is recoverable from `dropAt i q.1 = k.1` together with the repeat `q.1 i = q.1 j` (`dropAt_inj`);
+* `q.2 0, q.2 1` are the `k.2` components, and `q.2 2, q.2 3` are the image coordinates.
+
+Unlike `sameSide_left_pair_card_le` this makes no assumption on the pair fibre, so it can be applied
+to the good and the degenerate part of `V` separately. -/
+theorem sameSide_fibre_le (i j : Fin 4) (hij : i ≠ j) (A : Finset ℕ) (P : Polynomial ℤ)
+    (S : Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ)))
+    (hS : ∀ q ∈ S, q ∈ CubicSupport.D8.collisionSet A P) (hrep : ∀ q ∈ S, q.1 i = q.1 j)
+    (k : (Fin 3 → ℕ) × (ℕ × ℕ)) :
+    (S.filter (fun q => sameSideKey i q = k)).card
+      ≤ (pairValueFibre A P (sameSideT0 i j hij P k)).card := by
+  classical
+  have hk1 : ∀ q ∈ S.filter (fun q => sameSideKey i q = k), dropAt i q.1 = k.1 := by
+    intro q hq
+    have := congrArg Prod.fst (Finset.mem_filter.mp hq).2
+    simpa [sameSideKey] using this
+  have hk2 : ∀ q ∈ S.filter (fun q => sameSideKey i q = k), q.2 0 = k.2.1 := by
+    intro q hq
+    have := congrArg (fun z => z.2.1) (Finset.mem_filter.mp hq).2
+    simpa [sameSideKey] using this
+  have hk3 : ∀ q ∈ S.filter (fun q => sameSideKey i q = k), q.2 1 = k.2.2 := by
+    intro q hq
+    have := congrArg (fun z => z.2.2) (Finset.mem_filter.mp hq).2
+    simpa [sameSideKey] using this
+  have hmem : ∀ q ∈ S.filter (fun q => sameSideKey i q = k),
+      (q.2 2, q.2 3) ∈ pairValueFibre A P (sameSideT0 i j hij P k) := by
+    intro q hq
+    have hqS : q ∈ S := (Finset.mem_filter.mp hq).1
+    obtain ⟨hqbox, hF0⟩ := Finset.mem_filter.mp (hS q hqS)
+    have hreq : q.1 i = q.1 j := hrep q hqS
+    obtain ⟨hq1, hq2⟩ := Finset.mem_product.mp hqbox
+    have hA2 : q.2 2 ∈ A := Fintype.mem_piFinset.mp hq2 2
+    have hA3 : q.2 3 ∈ A := Fintype.mem_piFinset.mp hq2 3
+    have hji : q.1 j = k.1 (repIdx i j hij) := by
+      have h := congrFun (hk1 q hq) (repIdx i j hij)
+      simp only [dropAt] at h
+      rw [repIdx_spec i j hij] at h
+      exact h
+    have hLs : (∑ m : Fin 4, Polynomial.eval ((q.1 m : ℤ)) P)
+        = (∑ m : Fin 3, Polynomial.eval ((k.1 m : ℤ)) P)
+          + Polynomial.eval ((k.1 (repIdx i j hij) : ℤ)) P := by
+      rw [sum_univ_eq_add_sum_succAbove i (fun m => Polynomial.eval ((q.1 m : ℤ)) P), hreq, hji]
+      have htail : (∑ m : Fin 3, Polynomial.eval ((q.1 (Fin.succAbove i m) : ℤ)) P)
+          = (∑ m : Fin 3, Polynomial.eval ((k.1 m : ℤ)) P) := by
+        refine Finset.sum_congr rfl (fun m _ => ?_)
+        have h := congrFun (hk1 q hq) m
+        simp only [dropAt] at h
+        rw [h]
+      rw [htail]
+      ring
+    have hR : (∑ m : Fin 4, Polynomial.eval ((q.2 m : ℤ)) P)
+        = Polynomial.eval ((k.2.1 : ℤ)) P + Polynomial.eval ((k.2.2 : ℤ)) P
+          + (Polynomial.eval ((q.2 2 : ℤ)) P + Polynomial.eval ((q.2 3 : ℤ)) P) := by
+      simp only [Fin.sum_univ_four]
+      rw [hk2 q hq, hk3 q hq]
+      ring
+    have hF0' : (∑ m : Fin 4, Polynomial.eval ((q.1 m : ℤ)) P)
+        = (∑ m : Fin 4, Polynomial.eval ((q.2 m : ℤ)) P) := by
+      simpa [CubicSupport.D8.F0, CubicSupport.D8.psum] using hF0
+    have heq : (∑ m : Fin 3, Polynomial.eval ((k.1 m : ℤ)) P)
+          + Polynomial.eval ((k.1 (repIdx i j hij) : ℤ)) P
+        = Polynomial.eval ((k.2.1 : ℤ)) P + Polynomial.eval ((k.2.2 : ℤ)) P
+          + (Polynomial.eval ((q.2 2 : ℤ)) P + Polynomial.eval ((q.2 3 : ℤ)) P) := by
+      rw [← hLs, ← hR]
+      exact hF0'
+    unfold pairValueFibre
+    refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hA2, hA3⟩, ?_⟩
+    rw [sameSideT0]
+    linarith [heq]
+  have hinj : ∀ q ∈ S.filter (fun q => sameSideKey i q = k),
+      ∀ q' ∈ S.filter (fun q => sameSideKey i q = k),
+      (q.2 2, q.2 3) = (q'.2 2, q'.2 3) → q = q' := by
+    intro q hq q' hq' heq2
+    have hqS : q ∈ S := (Finset.mem_filter.mp hq).1
+    have hq'S : q' ∈ S := (Finset.mem_filter.mp hq').1
+    have hx : q.1 = q'.1 :=
+      dropAt_inj i j hij (hrep q hqS) (hrep q' hq'S) (by
+        rw [hk1 q hq, hk1 q' hq'])
+    have h0 : q.2 0 = q'.2 0 := by rw [hk2 q hq, hk2 q' hq']
+    have h1 : q.2 1 = q'.2 1 := by rw [hk3 q hq, hk3 q' hq']
+    have h2 : q.2 2 = q'.2 2 := congrArg Prod.fst heq2
+    have h3 : q.2 3 = q'.2 3 := congrArg Prod.snd heq2
+    have hy : q.2 = q'.2 := by
+      funext m
+      fin_cases m <;> assumption
+    exact Prod.ext hx hy
+  exact Finset.card_le_card_of_injOn (fun q => (q.2 2, q.2 3)) hmem hinj
+
+/-- **The same-side key map has at most `N⁵` values.** Every key is a triple from `A` (the coordinates
+away from `i`) together with two coordinates of `q.2`, so the image sits inside `A³ × A²`. -/
+theorem sameSideKey_image_card_le (i j : Fin 4) (A : Finset ℕ) (P : Polynomial ℤ) :
+    (((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j)).image
+      (sameSideKey i)).card ≤ A.card ^ 5 := by
+  classical
+  have hbox3 : (boxN3 A).card = A.card ^ 3 := by
+    rw [boxN3, Fintype.card_piFinset]
+    simp [Finset.prod_const]
+  have hsub : ((CubicSupport.D8.collisionSet A P).filter
+      (fun q => q.1 i = q.1 j)).image (sameSideKey i) ⊆ boxN3 A ×ˢ (A ×ˢ A) := by
+    intro k hk
+    obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨hqcol, -⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hq1, hq2⟩ := Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1
+    have hA : ∀ m : Fin 4, q.1 m ∈ A := fun m => Fintype.mem_piFinset.mp hq1 m
+    have hbox : dropAt i q.1 ∈ boxN3 A := by
+      rw [boxN3]
+      exact Fintype.mem_piFinset.mpr (fun m => hA _)
+    refine Finset.mem_product.mpr ⟨hbox, ?_⟩
+    exact Finset.mem_product.mpr
+      ⟨Fintype.mem_piFinset.mp hq2 (0 : Fin 4), Fintype.mem_piFinset.mp hq2 (1 : Fin 4)⟩
+  calc (((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j)).image
+        (sameSideKey i)).card
+      ≤ (boxN3 A ×ˢ (A ×ˢ A)).card := Finset.card_le_card hsub
+    _ = A.card ^ 3 * (A.card * A.card) := by
+        rw [Finset.card_product, hbox3, Finset.card_product]
+    _ = A.card ^ 5 := by ring
+
+/-- **The degenerate part of the same-side row costs `9N⁵`.** Its keys are degenerate keys, so there
+are at most `3N⁴` of them (`sameSideT0_degenerate_card_le`), and each fibre costs at most `3N`
+(`pairValueFibre_card_le_three_mul`). -/
+theorem sameSide_bad_card_le (i j : Fin 4) (hij : i ≠ j) (A : Finset ℕ)
+    (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    (((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j)).filter
+      (fun q => f6Phi P (sameSideT0 i j hij P (sameSideKey i q)) = 0)).card
+      ≤ 9 * A.card ^ 5 := by
+  classical
+  set V := (CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j) with hV
+  set Vb := V.filter (fun q => f6Phi P (sameSideT0 i j hij P (sameSideKey i q)) = 0) with hVb
+  have hVS : ∀ q ∈ Vb, q ∈ CubicSupport.D8.collisionSet A P := by
+    intro q hq
+    rw [hVb] at hq
+    rw [hV] at hq
+    exact (Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).1
+  have hVr : ∀ q ∈ Vb, q.1 i = q.1 j := by
+    intro q hq
+    rw [hVb] at hq
+    rw [hV] at hq
+    exact (Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).2
+  have hkeysub : Vb.image (sameSideKey i) ⊆
+      (boxN3 A ×ˢ (A ×ˢ A)).filter
+        (fun k : (Fin 3 → ℕ) × (ℕ × ℕ) => f6Phi P (sameSideT0 i j hij P k) = 0) := by
+    intro k hk
+    obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+    rw [hVb] at hq
+    obtain ⟨hqV, hqdeg⟩ := Finset.mem_filter.mp hq
+    rw [hV] at hqV
+    obtain ⟨hqcol, -⟩ := Finset.mem_filter.mp hqV
+    obtain ⟨hq1, hq2⟩ := Finset.mem_product.mp (Finset.mem_filter.mp hqcol).1
+    have hA : ∀ m : Fin 4, q.1 m ∈ A := fun m => Fintype.mem_piFinset.mp hq1 m
+    have hbox : dropAt i q.1 ∈ boxN3 A := by
+      rw [boxN3]
+      exact Fintype.mem_piFinset.mpr (fun m => hA _)
+    have hpair : (q.2 0, q.2 1) ∈ A ×ˢ A :=
+      Finset.mem_product.mpr
+        ⟨Fintype.mem_piFinset.mp hq2 (0 : Fin 4), Fintype.mem_piFinset.mp hq2 (1 : Fin 4)⟩
+    exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hbox, hpair⟩, hqdeg⟩
+  have hkeys : (Vb.image (sameSideKey i)).card ≤ 3 * A.card ^ 4 :=
+    le_trans (Finset.card_le_card hkeysub) (sameSideT0_degenerate_card_le i j hij A P hdeg)
+  have hmapsTo : ∀ q ∈ Vb, sameSideKey i q ∈ Vb.image (sameSideKey i) :=
+    fun q hq => Finset.mem_image_of_mem _ hq
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun q => sameSideKey i q) hmapsTo]
+  have hfib : ∀ k ∈ Vb.image (sameSideKey i),
+      (Vb.filter (fun q => sameSideKey i q = k)).card ≤ 3 * A.card := by
+    intro k _
+    exact le_trans (sameSide_fibre_le i j hij A P Vb hVS hVr k)
+      (pairValueFibre_card_le_three_mul A P hdeg (sameSideT0 i j hij P k))
+  calc ∑ k ∈ Vb.image (sameSideKey i), (Vb.filter (fun q => sameSideKey i q = k)).card
+      ≤ ∑ _k ∈ Vb.image (sameSideKey i), (3 * A.card) := Finset.sum_le_sum hfib
+    _ = (Vb.image (sameSideKey i)).card * (3 * A.card) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ (3 * A.card ^ 4) * (3 * A.card) := Nat.mul_le_mul_right _ hkeys
+    _ = 9 * A.card ^ 5 := by ring
+
+/-- **The `F1` same-side row costs `N⁵F + 9N⁵`.** Split `V` by whether the key's `t₀` is a root of
+`f6Phi`: off the roots the fibre is `≤ F` (by `hF`) and the key image is `≤ N⁵`; on the roots the
+fibre is `≤ 3N` but the key image is only `≤ 3N⁴`, giving `9N⁵`. -/
+theorem sameSide_left_card_le_split (i j : Fin 4) (hij : i ≠ j) (A : Finset ℕ)
+    (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (F : ℕ)
+    (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F) :
+    ((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j)).card
+      ≤ A.card ^ 5 * F + 9 * A.card ^ 5 := by
+  classical
+  set V := (CubicSupport.D8.collisionSet A P).filter (fun q => q.1 i = q.1 j) with hV
+  set Vg := V.filter (fun q => f6Phi P (sameSideT0 i j hij P (sameSideKey i q)) ≠ 0) with hVg
+  set Vb := V.filter (fun q => f6Phi P (sameSideT0 i j hij P (sameSideKey i q)) = 0) with hVb
+  have hunion : V = Vg ∪ Vb := by
+    rw [hVg, hVb]
+    ext q
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hdisj : Disjoint Vg Vb := by
+    rw [hVg, hVb, Finset.disjoint_left]
+    intro q h1 h2
+    exact (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
+  have hb : Vb.card ≤ 9 * A.card ^ 5 := by
+    rw [hVb, hV]
+    exact sameSide_bad_card_le i j hij A P hdeg
+  have hVgsub : Vg ⊆ V := by
+    rw [hVg]
+    exact Finset.filter_subset _ _
+  have hVS : ∀ q ∈ Vg, q ∈ CubicSupport.D8.collisionSet A P := by
+    intro q hq
+    have hqV : q ∈ V := hVgsub hq
+    rw [hV] at hqV
+    exact (Finset.mem_filter.mp hqV).1
+  have hVr : ∀ q ∈ Vg, q.1 i = q.1 j := by
+    intro q hq
+    have hqV : q ∈ V := hVgsub hq
+    rw [hV] at hqV
+    exact (Finset.mem_filter.mp hqV).2
+  have hg : Vg.card ≤ A.card ^ 5 * F := by
+    have hmapsTo : ∀ q ∈ Vg, sameSideKey i q ∈ Vg.image (sameSideKey i) :=
+      fun q hq => Finset.mem_image_of_mem _ hq
+    rw [Finset.card_eq_sum_card_fiberwise (f := fun q => sameSideKey i q) hmapsTo]
+    have hfib : ∀ k ∈ Vg.image (sameSideKey i),
+        (Vg.filter (fun q => sameSideKey i q = k)).card ≤ F := by
+      intro k hk
+      obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+      have hdeg : f6Phi P (sameSideT0 i j hij P (sameSideKey i q)) ≠ 0 := by
+        have hqg : q ∈ Vg := hq
+        rw [hVg] at hqg
+        exact (Finset.mem_filter.mp hqg).2
+      exact le_trans (sameSide_fibre_le i j hij A P Vg hVS hVr (sameSideKey i q)) (hF _ hdeg)
+    calc ∑ k ∈ Vg.image (sameSideKey i), (Vg.filter (fun q => sameSideKey i q = k)).card
+        ≤ ∑ _k ∈ Vg.image (sameSideKey i), F := Finset.sum_le_sum hfib
+      _ = (Vg.image (sameSideKey i)).card * F := by rw [Finset.sum_const, smul_eq_mul]
+      _ ≤ A.card ^ 5 * F := by
+          refine Nat.mul_le_mul_right _ ?_
+          refine le_trans (Finset.card_le_card ?_) (sameSideKey_image_card_le i j A P)
+          intro k hk
+          obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp hk
+          exact Finset.mem_image_of_mem _ (hVgsub hq)
+  calc V.card = Vg.card + Vb.card := by
+        rw [hunion, Finset.card_union_of_disjoint hdisj]
+    _ ≤ A.card ^ 5 * F + 9 * A.card ^ 5 := Nat.add_le_add hg hb
+
+/-- Swapping the two quadruples. -/
+def swapPair (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : (Fin 4 → ℕ) × (Fin 4 → ℕ) := (q.2, q.1)
+
+theorem swapPair_invol (q : (Fin 4 → ℕ) × (Fin 4 → ℕ)) : swapPair (swapPair q) = q := rfl
+
+theorem swapPair_injective : Function.Injective swapPair := by
+  intro q q' h
+  have h1 : q.2 = q'.2 := congrArg Prod.fst h
+  have h2 : q.1 = q'.1 := congrArg Prod.snd h
+  exact Prod.ext h2 h1
+
+theorem swapPair_mem_collisionSet (A : Finset ℕ) (P : Polynomial ℤ)
+    {q : (Fin 4 → ℕ) × (Fin 4 → ℕ)} (h : q ∈ CubicSupport.D8.collisionSet A P) :
+    swapPair q ∈ CubicSupport.D8.collisionSet A P := by
+  classical
+  obtain ⟨hbox, hF0⟩ := Finset.mem_filter.mp h
+  obtain ⟨h1, h2⟩ := Finset.mem_product.mp hbox
+  refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨h2, h1⟩, ?_⟩
+  simpa [CubicSupport.D8.F0, CubicSupport.D8.psum, swapPair] using hF0.symm
+
+/-- **The two same-side rows have the same size**: `swapPair` bijects `violF1SameL` onto
+`violF1SameR`, because it preserves the `P`-sum collision and turns a left repeat into a right one. -/
+theorem swapPair_image_violF1SameL (A : Finset ℕ) (P : Polynomial ℤ) :
+    (violF1SameL A P).image swapPair = violF1SameR A P := by
+  classical
+  ext q
+  constructor
+  · intro hq
+    obtain ⟨q₀, hq₀, rfl⟩ := Finset.mem_image.mp hq
+    simp only [violF1SameL, Finset.mem_biUnion] at hq₀
+    obtain ⟨p, hp, hq₀'⟩ := hq₀
+    obtain ⟨hcol, hrep⟩ := Finset.mem_filter.mp hq₀'
+    simp only [violF1SameR, Finset.mem_biUnion]
+    exact ⟨p, hp, Finset.mem_filter.mpr
+      ⟨swapPair_mem_collisionSet A P hcol, by simpa [swapPair] using hrep⟩⟩
+  · intro hq
+    simp only [violF1SameR, Finset.mem_biUnion] at hq
+    obtain ⟨p, hp, hq'⟩ := hq
+    obtain ⟨hcol, hrep⟩ := Finset.mem_filter.mp hq'
+    refine Finset.mem_image.mpr ⟨swapPair q, ?_, swapPair_invol q⟩
+    simp only [violF1SameL, Finset.mem_biUnion]
+    exact ⟨p, hp, Finset.mem_filter.mpr
+      ⟨swapPair_mem_collisionSet A P hcol, by simpa [swapPair] using hrep⟩⟩
+
+theorem violF1SameR_card_eq_sameL (A : Finset ℕ) (P : Polynomial ℤ) :
+    (violF1SameR A P).card = (violF1SameL A P).card := by
+  rw [← swapPair_image_violF1SameL A P, Finset.card_image_of_injective _ swapPair_injective]
+
+/-- The right same-side row inherits the left row's bound. -/
+theorem violF1SameR_N5Bound_of_sameL (P : Polynomial ℤ)
+    (hL : CubicSupport.D8.N5Bound (fun A => violF1SameL A P)) :
+    CubicSupport.D8.N5Bound (fun A => violF1SameR A P) := by
+  intro ε hε
+  obtain ⟨C, hCpos, hC⟩ := hL ε hε
+  refine ⟨C, hCpos, ?_⟩
+  intro M hM A hA
+  rw [violF1SameR_card_eq_sameL A P]
+  exact hC M hM A hA
+
+/-- The same-side row costs `12 · (N⁵F + 9N⁵)`: twelve pairs, each `N⁵F + 9N⁵`. -/
+theorem violF1SameL_card_le_split (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F) :
+    (violF1SameL A P).card ≤ 12 * (A.card ^ 5 * F + 9 * A.card ^ 5) := by
+  classical
+  rw [violF1SameL]
+  refine le_trans Finset.card_biUnion_le ?_
+  have h12 : (Finset.univ.filter (fun p : Fin 4 × Fin 4 => p.1 ≠ p.2)).card = 12 := by decide
+  calc ∑ p ∈ (Finset.univ.filter (fun p : Fin 4 × Fin 4 => p.1 ≠ p.2)),
+        ((CubicSupport.D8.collisionSet A P).filter (fun q => q.1 p.1 = q.1 p.2)).card
+      ≤ ∑ _p ∈ (Finset.univ.filter (fun p : Fin 4 × Fin 4 => p.1 ≠ p.2)),
+          (A.card ^ 5 * F + 9 * A.card ^ 5) :=
+        Finset.sum_le_sum (fun p hp =>
+          sameSide_left_card_le_split p.1 p.2 (Finset.mem_filter.mp hp).2 A P hdeg F hF)
+    _ = (Finset.univ.filter (fun p : Fin 4 × Fin 4 => p.1 ≠ p.2)).card
+          * (A.card ^ 5 * F + 9 * A.card ^ 5) := by rw [Finset.sum_const, smul_eq_mul]
+    _ = 12 * (A.card ^ 5 * F + 9 * A.card ^ 5) := by rw [h12]
+
+/-- **The `F1` same-side row is `N5Bound`.** Sixth instance of the `τ` absorption: the pair fibre is
+`≪ M^ε` off the roots of `f6Phi`, and the degenerate keys are an `N⁴`-sized exception. Constant
+`12·C1 + 120`. -/
+theorem violF1SameL_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => violF1SameL A P) := by
+  intro ε hε
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  have hKc1 := f6PhiConst_ge_one P hdeg
+  have hKc1R : (1 : ℝ) ≤ (f6PhiConst P : ℝ) := by exact_mod_cast hKc1
+  set C1 : ℝ := 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) with hC1
+  refine ⟨12 * C1 + 120, by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  set F : ℕ := Nat.ceil (C1 * (M : ℝ) ^ ε) with hF
+  have hFnn : (0 : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+    rw [hC1]
+    positivity
+  have hFge : C1 * (M : ℝ) ^ ε ≤ (F : ℝ) := by
+    rw [hF]
+    exact Nat.le_ceil _
+  have hFR : (F : ℝ) ≤ C1 * (M : ℝ) ^ ε + 1 := by
+    have h := Nat.ceil_lt_add_one hFnn
+    rw [hF]
+    linarith
+  have hFb : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F := by
+    intro t ht
+    by_cases hemp : (pairValueFibre A P t).Nonempty
+    · have hphi' : |f6Phi P t| ≤ f6PhiConst P * (M : ℤ) ^ 3 :=
+        f6_pairPhi_abs_le A P hdeg hM1 hA hemp
+      have hcard := pairValueFibre_card_le_f6Phi A P hdeg t ht
+      have hpos : 0 < (f6Phi P t).natAbs := by
+        rw [Int.natAbs_pos]
+        exact ht
+      have htau := hCτ _ hpos
+      have hcast : (((f6Phi P t).natAbs : ℕ) : ℝ) = ((|f6Phi P t| : ℤ) : ℝ) := by
+        have h1 : (((f6Phi P t).natAbs : ℕ) : ℤ) = |f6Phi P t| := Int.natCast_natAbs _
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) = ((((f6Phi P t).natAbs : ℕ) : ℤ) : ℝ) := by
+              push_cast
+              norm_num
+          _ = ((|f6Phi P t| : ℤ) : ℝ) := by rw [h1]
+      have hbdd : ((|f6Phi P t| : ℤ) : ℝ) ≤ (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+        have h1 : ((|f6Phi P t| : ℤ) : ℝ)
+            ≤ (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ) := by
+          exact_mod_cast hphi'
+        have h2 : (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ)
+            = (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+          push_cast
+          ring
+        linarith [h1, h2]
+      have hstep : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := by
+        rw [hcast]
+        exact Real.rpow_le_rpow (by positivity) hbdd (by linarith)
+      have hmul : ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9)
+          = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) :=
+        Real.mul_rpow (by linarith) (by positivity)
+      have hmul2 : ((M : ℝ) ^ 3) ^ (ε / 9) = (M : ℝ) ^ (ε / 3) := by
+        rw [← Real.rpow_natCast (M : ℝ) 3, ← Real.rpow_mul hMr]
+        congr 1
+        ring
+      have hsub : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := hstep
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) := hmul
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by rw [hmul2]
+      have h2r : (f6PhiConst P : ℝ) ^ (ε / 9) ≤ (f6PhiConst P : ℝ) ^ (ε / 3) :=
+        Real.rpow_le_rpow_of_exponent_le hKc1R (by linarith)
+      have h3r : (M : ℝ) ^ (ε / 3) ≤ (M : ℝ) ^ ε :=
+        Real.rpow_le_rpow_of_exponent_le hMR (by linarith)
+      have hm3 : (0 : ℝ) ≤ (M : ℝ) ^ (ε / 3) := by positivity
+      have hprod2 : (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε :=
+        mul_le_mul h2r h3r hm3 (Real.rpow_nonneg (by linarith) _)
+      have hfin : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+        have h1 : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) :=
+          mul_le_mul_of_nonneg_left htau (by norm_num)
+        have hsub2 : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := le_trans hsub hprod2
+        have h2 : 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9))
+            ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsub2 hCτpos.le)
+            (by norm_num)
+        rw [hC1]
+        calc 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) := h1
+          _ ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) := h2
+          _ = 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := by ring
+      have hcardR : ((pairValueFibre A P t).card : ℝ)
+          ≤ 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) := by
+        exact_mod_cast hcard
+      have : ((pairValueFibre A P t).card : ℝ) ≤ (F : ℝ) := by linarith [hcardR, hfin, hFge]
+      exact_mod_cast this
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hemp]
+      exact Nat.zero_le _
+  have hmain := violF1SameL_card_le_split A P hdeg F hFb
+  have hcast : ((violF1SameL A P).card : ℝ)
+      ≤ 12 * ((A.card : ℝ) ^ 5 * (F : ℝ) + 9 * (A.card : ℝ) ^ 5) := by
+    have h' : ((12 * (A.card ^ 5 * F + 9 * A.card ^ 5) : ℕ) : ℝ)
+        = 12 * ((A.card : ℝ) ^ 5 * (F : ℝ) + 9 * (A.card : ℝ) ^ 5) := by
+      push_cast
+      ring
+    calc ((violF1SameL A P).card : ℝ)
+        ≤ ((12 * (A.card ^ 5 * F + 9 * A.card ^ 5) : ℕ) : ℝ) := by exact_mod_cast hmain
+      _ = 12 * ((A.card : ℝ) ^ 5 * (F : ℝ) + 9 * (A.card : ℝ) ^ 5) := h'
+  have hstep : 12 * ((A.card : ℝ) ^ 5 * (F : ℝ) + 9 * (A.card : ℝ) ^ 5)
+      ≤ 12 * ((A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) + 9 * (A.card : ℝ) ^ 5) := by
+    have hh : (A.card : ℝ) ^ 5 * (F : ℝ)
+        ≤ (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+      mul_le_mul_of_nonneg_left hFR (by positivity)
+    linarith [hh]
+  have hfin : 12 * ((A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) + 9 * (A.card : ℝ) ^ 5)
+      ≤ (12 * C1 + 120) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+    have hmε : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+    have h5 : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := by positivity
+    have key : (A.card : ℝ) ^ 5 ≤ (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      simpa using mul_le_mul_of_nonneg_right hmε h5
+    nlinarith [key]
+  linarith [hcast, hstep, hfin]
+
+/-- **The `F1` row, conditional on the same single input as `violCross`.** Assembling
+`violCross` + the two same-side rows, of which the right one follows from the left by the swap
+bijection. So `D8ViolationBound` needs only `E2P ≪_ε M^ε N²` — a single analytic statement. -/
+theorem violF1_N5Bound_of_E2P (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (hE : ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M → ∀ A : Finset ℕ,
+      A ⊆ Finset.Icc 1 M → (E2P A P : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF1 A P) :=
+  violF1_N5Bound_of_pieces P
+    (violCross_N5Bound_of_E2P P hE)
+    (violF1SameL_N5Bound P hdeg)
+    (violF1SameR_N5Bound_of_sameL P (violF1SameL_N5Bound P hdeg))
+
+/-- **The exceptional fibres are cheap**: fixing one coordinate leaves a cubic equation in the other,
+so every value-sum fibre has at most `3N` elements. This handles the single `u` with
+`27a₃²u - 2C₀ = 0`, where `valueSum_card_le` does not apply. -/
+theorem r2_le_three_mul_card (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (u : ℤ) :
+    r2 A P u ≤ 3 * A.card := by
+  have h : r2 A P u = (pairValueFibre A P u).card := rfl
+  rw [h]
+  exact pairValueFibre_card_le_three_mul A P hdeg u
+
+/-- **Away from the exceptional value, the value-sum fibre is a divisor count.** This is CMR §3's
+binary value-sum bound, transported from the coefficient form `valueSumFibre` (over `Finset ℤ`) to
+the `Polynomial` form `pairValueFibre` (over `Finset ℕ`) along `p ↦ (↑p.1, ↑p.2)` and
+`cubic_eval_eq`. It is exactly the bridge that lets `E2P ≪ M^ε N²` go through. -/
+theorem r2_le_tau (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3) (u : ℤ)
+    (hL : 27 * (P.coeff 3) ^ 2 * u
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1) ≠ 0) :
+    r2 A P u ≤ 4 * (27 * (P.coeff 3) ^ 2 * u
+      - 2 * (27 * (P.coeff 3) ^ 2 * P.coeff 0 + 2 * (P.coeff 2) ^ 3
+        - 9 * P.coeff 3 * P.coeff 2 * P.coeff 1)).natAbs.divisors.card := by
+  classical
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have hmem : ∀ p ∈ pairValueFibre A P u,
+      (((p.1 : ℕ) : ℤ), ((p.2 : ℕ) : ℤ))
+        ∈ CubicSupport.valueSumFibre (P.coeff 3) (P.coeff 2) (P.coeff 1) (P.coeff 0) (castA A) u := by
+    intro p hp
+    obtain ⟨hpbox, hpsum⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hpbox
+    refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨?_, ?_⟩, ?_⟩
+    · simp only [castA]
+      exact Finset.mem_image_of_mem _ hp1
+    · simp only [castA]
+      exact Finset.mem_image_of_mem _ hp2
+    · simp only [Prod.fst, Prod.snd]
+      rw [← cubic_eval_eq P hdeg ((p.1 : ℕ) : ℤ), ← cubic_eval_eq P hdeg ((p.2 : ℕ) : ℤ)]
+      exact hpsum
+  have hinj : ∀ p ∈ pairValueFibre A P u, ∀ p' ∈ pairValueFibre A P u,
+      (((p.1 : ℕ) : ℤ), ((p.2 : ℕ) : ℤ)) = (((p'.1 : ℕ) : ℤ), ((p'.2 : ℕ) : ℤ)) → p = p' := by
+    intro p _ p' _ h
+    have h1 : ((p.1 : ℕ) : ℤ) = ((p'.1 : ℕ) : ℤ) := congrArg Prod.fst h
+    have h2 : ((p.2 : ℕ) : ℤ) = ((p'.2 : ℕ) : ℤ) := congrArg Prod.snd h
+    exact Prod.ext (by exact_mod_cast h1) (by exact_mod_cast h2)
+  refine le_trans ?_ (CubicSupport.valueSum_card_le ha3 (castA A) u hL)
+  calc r2 A P u = (pairValueFibre A P u).card := rfl
+    _ ≤ (CubicSupport.valueSumFibre (P.coeff 3) (P.coeff 2) (P.coeff 1) (P.coeff 0) (castA A) u).card :=
+        Finset.card_le_card_of_injOn
+          (fun p : ℕ × ℕ => (((p.1 : ℕ) : ℤ), ((p.2 : ℕ) : ℤ))) hmem hinj
+
+/-- **`Σ_u r₂(u) = N²`**: every pair of `A` contributes to exactly one value-sum. -/
+theorem sum_r2_eq (A : Finset ℕ) (P : Polynomial ℤ) :
+    ∑ u ∈ im2 A P, r2 A P u = A.card ^ 2 := by
+  classical
+  have hmapsTo : ∀ p ∈ A ×ˢ A, Psum2 P p ∈ im2 A P :=
+    fun p hp => Finset.mem_image_of_mem _ hp
+  have h := Finset.card_eq_sum_card_fiberwise (f := Psum2 P) hmapsTo
+  have hprod : (A ×ˢ A).card = A.card ^ 2 := by
+    rw [Finset.card_product]
+    ring
+  rw [← hprod, h]
+  exact Finset.sum_congr rfl (fun u _ => by simp only [r2])
+
+/-- **At most one value-sum is exceptional.** `f6Phi P u` is linear in `u` with coefficient
+`27a₃² ≠ 0`, so `f6Phi P u = 0` pins `u` uniquely. This is the single term that
+`valueSum_card_le` cannot handle and that `r2_le_three_mul_card` must absorb. -/
+theorem f6Phi_zero_card_le_one (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    ((im2 A P).filter (fun u : ℤ => f6Phi P u = 0)).card ≤ 1 := by
+  classical
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  have hne : (27 : ℤ) * (P.coeff 3) ^ 2 ≠ 0 :=
+    mul_ne_zero (by norm_num) (pow_ne_zero 2 ha3)
+  rw [Finset.card_le_one]
+  intro u hu u' hu'
+  have h1 : f6Phi P u = 0 := (Finset.mem_filter.mp hu).2
+  have h2 : f6Phi P u' = 0 := (Finset.mem_filter.mp hu').2
+  have e1 := f6Phi_eq_valueSumArg P u
+  have e2 := f6Phi_eq_valueSumArg P u'
+  have hmul : 27 * (P.coeff 3) ^ 2 * u = 27 * (P.coeff 3) ^ 2 * u' := by
+    linarith [e1, e2, h1, h2]
+  exact mul_left_cancel₀ hne hmul
+
+/-- **`E2P ≪_ε M^ε N²` — the last analytic input, now discharged.** Split the value-sums by whether
+`f6Phi P u = 0`: off the exceptional value `r₂(u) ≤ 4τ(|f6Phi P u|) ≪ M^{ε/3}`, so the contribution is
+`≤ (4τmax)·Σ_u r₂(u) = 4τmax·N²`; at the exceptional value (at most one, by
+`f6Phi_zero_card_le_one`) the trivial bound `r₂ ≤ 3N` costs `9N²`.
+
+This is CMR §3 in its two-line energy form: `E₂P = Σ r₂²`, a max-times-sum split, and one exceptional
+term. Constant `4·Cτ·Kc^{ε/9} + 9`. -/
+theorem E2P_le (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    ∀ ε : ℝ, 0 < ε → ∃ C : ℝ, 0 < C ∧ ∀ (M : ℕ), 2 ≤ M → ∀ A : Finset ℕ,
+      A ⊆ Finset.Icc 1 M → (E2P A P : ℝ) ≤ C * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by
+  intro ε hε
+  have ha3 : P.coeff 3 ≠ 0 := coeff_three_ne_zero hdeg
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  have hKc1 := f6PhiConst_ge_one P hdeg
+  have hKc1R : (1 : ℝ) ≤ (f6PhiConst P : ℝ) := by exact_mod_cast hKc1
+  set C1 : ℝ := 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) with hC1
+  refine ⟨C1 + 9, by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  have hmε : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+  have hNR : (0 : ℝ) ≤ (A.card : ℝ) := by positivity
+  set good := (im2 A P).filter (fun u : ℤ => ¬ (f6Phi P u = 0)) with hgood
+  set bad := (im2 A P).filter (fun u : ℤ => f6Phi P u = 0) with hbad
+  have hER : (E2P A P : ℝ) = ∑ u ∈ im2 A P, ((r2 A P u : ℝ)) ^ 2 := by
+    rw [E2P_eq_sum_r2]
+    simp only [Nat.cast_sum, Nat.cast_pow]
+  have hunion : im2 A P = good ∪ bad := by
+    rw [hgood, hbad]
+    ext u
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hdisj : Disjoint good bad := by
+    rw [hgood, hbad, Finset.disjoint_left]
+    intro u h1 h2
+    exact (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
+  have hsplit : ∑ u ∈ im2 A P, ((r2 A P u : ℝ)) ^ 2
+      = ∑ u ∈ good, ((r2 A P u : ℝ)) ^ 2 + ∑ u ∈ bad, ((r2 A P u : ℝ)) ^ 2 := by
+    rw [← Finset.sum_union hdisj, ← hunion]
+  have hbad_le : ∑ u ∈ bad, ((r2 A P u : ℝ)) ^ 2 ≤ 9 * (A.card : ℝ) ^ 2 := by
+    have h1 : (bad.card : ℝ) ≤ 1 := by
+      have h1n : bad.card ≤ 1 := by
+        rw [hbad]
+        exact f6Phi_zero_card_le_one A P hdeg
+      exact_mod_cast h1n
+    have hN2 : (0 : ℝ) ≤ 9 * (A.card : ℝ) ^ 2 :=
+      mul_nonneg (by norm_num) (pow_nonneg hNR 2)
+    calc ∑ u ∈ bad, ((r2 A P u : ℝ)) ^ 2
+        ≤ ∑ _u ∈ bad, (9 * (A.card : ℝ) ^ 2) := by
+          refine Finset.sum_le_sum (fun u _ => ?_)
+          have h2 := r2_le_three_mul_card A P hdeg u
+          have h2R : (r2 A P u : ℝ) ≤ 3 * (A.card : ℝ) := by
+            have hcast : ((3 * A.card : ℕ) : ℝ) = 3 * (A.card : ℝ) := by push_cast; ring
+            calc (r2 A P u : ℝ) ≤ ((3 * A.card : ℕ) : ℝ) := by exact_mod_cast h2
+              _ = 3 * (A.card : ℝ) := hcast
+          have hnn : (0 : ℝ) ≤ (r2 A P u : ℝ) := by positivity
+          nlinarith [h2R, hnn]
+      _ = (bad.card : ℝ) * (9 * (A.card : ℝ) ^ 2) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ 9 * (A.card : ℝ) ^ 2 := by nlinarith [h1, hN2]
+  have hterm : ∀ u ∈ good, ((r2 A P u : ℝ)) ^ 2
+      ≤ (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)) * (r2 A P u : ℝ) := by
+    intro u hu
+    rw [hgood] at hu
+    obtain ⟨huim, hne⟩ := Finset.mem_filter.mp hu
+    have hemp : (pairValueFibre A P u).Nonempty := by
+      rw [im2] at huim
+      obtain ⟨p, hp, hpu⟩ := Finset.mem_image.mp huim
+      refine ⟨p, Finset.mem_filter.mpr ⟨hp, ?_⟩⟩
+      show Polynomial.eval ((p.1 : ℕ) : ℤ) P + Polynomial.eval ((p.2 : ℕ) : ℤ) P = u
+      exact hpu
+    have habs : |f6Phi P u| ≤ f6PhiConst P * (M : ℤ) ^ 3 :=
+      f6_pairPhi_abs_le A P hdeg hM1 hA hemp
+    have htau := r2_le_tau A P hdeg u hne
+    have hpos : 1 ≤ (f6Phi P u).natAbs := by
+      have h0 : (f6Phi P u).natAbs ≠ 0 := fun h => hne (Int.natAbs_eq_zero.mp h)
+      omega
+    have hCτ' := hCτ _ hpos
+    have hcast : (((f6Phi P u).natAbs : ℕ) : ℝ) = ((|f6Phi P u| : ℤ) : ℝ) := by
+      have h1 : (((f6Phi P u).natAbs : ℕ) : ℤ) = |f6Phi P u| := Int.natCast_natAbs _
+      calc (((f6Phi P u).natAbs : ℕ) : ℝ) = ((((f6Phi P u).natAbs : ℕ) : ℤ) : ℝ) := by
+            push_cast
+            norm_num
+        _ = ((|f6Phi P u| : ℤ) : ℝ) := by rw [h1]
+    have hbdd2 : ((|f6Phi P u| : ℤ) : ℝ) ≤ (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+      have h1 : ((|f6Phi P u| : ℤ) : ℝ)
+          ≤ (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ) := by exact_mod_cast habs
+      have h2 : (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ)
+          = (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+        push_cast
+        ring
+      linarith [h1, h2]
+    have hstep : (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)
+        ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := by
+      rw [hcast]
+      exact Real.rpow_le_rpow (by positivity) hbdd2 (by linarith)
+    have hmul : ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9)
+        = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) :=
+      Real.mul_rpow (by linarith) (by positivity)
+    have hmul2 : ((M : ℝ) ^ 3) ^ (ε / 9) = (M : ℝ) ^ (ε / 3) := by
+      rw [← Real.rpow_natCast (M : ℝ) 3, ← Real.rpow_mul hMr]
+      congr 1
+      ring
+    have hsub : (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)
+        ≤ (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+      calc (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := hstep
+        _ = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) := hmul
+        _ = (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by rw [hmul2]
+    have hb1 : ((r2 A P u : ℝ))
+        ≤ 4 * (Cτ * (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)) := by
+      have hcast2 : ((4 * (f6Phi P u).natAbs.divisors.card : ℕ) : ℝ)
+          = 4 * (((f6Phi P u).natAbs.divisors.card : ℕ) : ℝ) := by push_cast; ring
+      calc (r2 A P u : ℝ) ≤ ((4 * (f6Phi P u).natAbs.divisors.card : ℕ) : ℝ) := by
+            exact_mod_cast htau
+        _ = 4 * (((f6Phi P u).natAbs.divisors.card : ℕ) : ℝ) := hcast2
+        _ ≤ 4 * (Cτ * (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)) := by
+            have := mul_le_mul_of_nonneg_left hCτ' (by norm_num : (0:ℝ) ≤ 4)
+            linarith [this]
+    have hb2 : 4 * (Cτ * (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9))
+        ≤ 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+      have h1 : Cτ * (((f6Phi P u).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ Cτ * ((f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)) :=
+        mul_le_mul_of_nonneg_left hsub hCτpos.le
+      linarith [h1]
+    have hnn : (0 : ℝ) ≤ (r2 A P u : ℝ) := by positivity
+    have hK : (r2 A P u : ℝ) ≤ 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) :=
+      le_trans hb1 hb2
+    nlinarith [hK, hnn]
+  have hgood_le : ∑ u ∈ good, ((r2 A P u : ℝ)) ^ 2
+      ≤ C1 * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by
+    have hKnn : (0 : ℝ) ≤ 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by positivity
+    have hsumgood : ∑ u ∈ good, (r2 A P u : ℝ) ≤ (A.card : ℝ) ^ 2 := by
+      have hsub : good ⊆ im2 A P := by rw [hgood]; exact Finset.filter_subset _ _
+      calc ∑ u ∈ good, (r2 A P u : ℝ)
+          ≤ ∑ u ∈ im2 A P, (r2 A P u : ℝ) :=
+            Finset.sum_le_sum_of_subset_of_nonneg hsub (fun u _ _ => by positivity)
+        _ = ((∑ u ∈ im2 A P, r2 A P u : ℕ) : ℝ) := by push_cast; ring
+        _ = ((A.card ^ 2 : ℕ) : ℝ) := by rw [sum_r2_eq]
+        _ = (A.card : ℝ) ^ 2 := by push_cast; ring
+    calc ∑ u ∈ good, ((r2 A P u : ℝ)) ^ 2
+        ≤ ∑ u ∈ good, (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3))
+            * (r2 A P u : ℝ) := Finset.sum_le_sum hterm
+      _ = (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3))
+            * ∑ u ∈ good, (r2 A P u : ℝ) := by rw [Finset.mul_sum]
+      _ ≤ (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3))
+            * (A.card : ℝ) ^ 2 :=
+          mul_le_mul_of_nonneg_left hsumgood hKnn
+      _ ≤ C1 * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by
+          have hMp : (M : ℝ) ^ (ε / 3) ≤ (M : ℝ) ^ ε :=
+            Real.rpow_le_rpow_of_exponent_le hMR (by linarith)
+          have hN2 : (0 : ℝ) ≤ (A.card : ℝ) ^ 2 := pow_nonneg hNR 2
+          have hKc : (0 : ℝ) ≤ (f6PhiConst P : ℝ) ^ (ε / 9) :=
+            Real.rpow_nonneg (by linarith) _
+          have hfac : (0 : ℝ) ≤ 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (A.card : ℝ) ^ 2 :=
+            mul_nonneg (mul_nonneg (mul_nonneg (by norm_num) hCτpos.le) hKc) hN2
+          rw [hC1]
+          calc 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) * (A.card : ℝ) ^ 2
+              = (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (A.card : ℝ) ^ 2) * (M : ℝ) ^ (ε / 3) := by
+                ring
+            _ ≤ (4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (A.card : ℝ) ^ 2) * (M : ℝ) ^ ε :=
+                mul_le_mul_of_nonneg_left hMp hfac
+            _ = 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 2 := by
+                ring
+  rw [hER, hsplit]
+  nlinarith [hbad_le, hgood_le, hNR, hmε]
+
+/-- **`D8ViolationBound` is now unconditional.** All six rows of CMR §4 eq (4) are machine-checked
+theorems: `violCross` and `violF1` via the fourth-moment input `E2P_le`, the rest directly. The only
+remaining gap in the reduction is therefore the frozen eighth-moment statement `D8` itself. -/
+theorem D8ViolationBound_unconditional (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.D8ViolationBound P := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact violCross_N5Bound_of_E2P P (E2P_le P hdeg)
+  · exact violF23_N5Bound P hdeg
+  · exact violF1_N5Bound_of_E2P P hdeg (E2P_le P hdeg)
+  · exact violF4_N5Bound P hdeg
+  · exact violF5_N5Bound P hdeg
+  · exact violF6_N5Bound P hdeg
+
+/-- The two halves of `violF23` sit inside it: `¬(F2 ∧ F3)` follows from `¬F2` (and from `¬F3`). -/
+theorem violF2_subset_violF23 (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF2 A P ⊆ CubicSupport.D8.violF23 A P := by
+  intro q hq
+  obtain ⟨hcol, hnot⟩ := Finset.mem_filter.mp hq
+  exact Finset.mem_filter.mpr ⟨hcol, fun h23 => hnot h23.1⟩
+
+theorem violF3_subset_violF23 (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF3 A P ⊆ CubicSupport.D8.violF23 A P := by
+  intro q hq
+  obtain ⟨hcol, hnot⟩ := Finset.mem_filter.mp hq
+  exact Finset.mem_filter.mpr ⟨hcol, fun h23 => hnot h23.2⟩
+
+theorem violF23_subset_union_F2_F3 (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF23 A P ⊆ CubicSupport.D8.violF2 A P ∪ CubicSupport.D8.violF3 A P := by
+  intro q hq
+  obtain ⟨hcol, hnot⟩ := Finset.mem_filter.mp hq
+  by_cases h2 : CubicSupport.D8.F2 q
+  · exact Finset.mem_union_right _
+      (Finset.mem_filter.mpr ⟨hcol, fun h3 => hnot ⟨h2, h3⟩⟩)
+  · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hcol, h2⟩)
+
+/-- `N5Bound` is monotone in the underlying set: a smaller set inherits the bound. -/
+theorem N5Bound_of_subset {f g : Finset ℕ → Finset ((Fin 4 → ℕ) × (Fin 4 → ℕ))}
+    (hsub : ∀ A, f A ⊆ g A) (hg : CubicSupport.D8.N5Bound g) :
+    CubicSupport.D8.N5Bound f := by
+  intro ε hε
+  obtain ⟨C, hCpos, hC⟩ := hg ε hε
+  refine ⟨C, hCpos, ?_⟩
+  intro M hM A hA
+  have h1 := hC M hM A hA
+  have h2 : ((f A).card : ℝ) ≤ ((g A).card : ℝ) := by
+    exact_mod_cast Finset.card_le_card (hsub A)
+  linarith
+
+/-- **The `F2` half on its own**: covered by its `144` patterns. -/
+theorem violF2_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF2 A P ⊆ f23Idx.biUnion (fun p => f23Bad2 A P p.1 p.2) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F2] at hqnot
+  push_neg at hqnot
+  obtain ⟨i, j, hi, hj, heq⟩ := hqnot
+  exact Finset.mem_biUnion.mpr
+    ⟨(i, j), Finset.mem_product.mpr
+      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩,
+       Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩,
+     Finset.mem_filter.mpr ⟨hqcol, heq⟩⟩
+
+/-- **The `F3` half on its own**: covered by its `144` patterns. -/
+theorem violF3_subset_biUnion (A : Finset ℕ) (P : Polynomial ℤ) :
+    CubicSupport.D8.violF3 A P ⊆ f23Idx.biUnion (fun p => f23Bad3 A P p.1 p.2) := by
+  classical
+  intro q hq
+  obtain ⟨hqcol, hqnot⟩ := Finset.mem_filter.mp hq
+  simp only [CubicSupport.D8.F3] at hqnot
+  push_neg at hqnot
+  obtain ⟨i, j, hi, hj, heq⟩ := hqnot
+  exact Finset.mem_biUnion.mpr
+    ⟨(i, j), Finset.mem_product.mpr
+      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩,
+       Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩,
+     Finset.mem_filter.mpr ⟨hqcol, heq⟩⟩
+
+/-- **The `F2` row costs `144·(N³·3N² + N⁴(9N+NF))`** — the sharper bound, without going through
+the merged `violF23`. -/
+theorem violF2_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F) :
+    (CubicSupport.D8.violF2 A P).card
+      ≤ 144 * (A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+  classical
+  refine le_trans (Finset.card_le_card (violF2_subset_biUnion A P)) ?_
+  refine le_trans Finset.card_biUnion_le ?_
+  calc ∑ p ∈ f23Idx, (f23Bad2 A P p.1 p.2).card
+      ≤ ∑ _p ∈ f23Idx,
+          (A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+        refine Finset.sum_le_sum (fun p hp => ?_)
+        rw [f23Idx] at hp
+        obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hp
+        exact f23Bad2_card_le A P hdeg F hF p.1 p.2
+          (Finset.mem_filter.mp hp1).2 (Finset.mem_filter.mp hp2).2
+    _ = f23Idx.card
+          * (A.card ^ 3 * (3 * A.card ^ 2) + A.card ^ 4 * (9 * A.card + A.card * F)) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = 144 * (A.card ^ 3 * (3 * A.card ^ 2)
+          + A.card ^ 4 * (9 * A.card + A.card * F)) := by rw [f23Idx_card]
+
+/-- **The `F3` row costs `144·N⁴(18N + NF)`** — the sharper bound. -/
+theorem violF3_card_le (A : Finset ℕ) (P : Polynomial ℤ) (hdeg : P.natDegree = 3)
+    (F : ℕ) (hF : ∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F) :
+    (CubicSupport.D8.violF3 A P).card ≤ 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+  classical
+  refine le_trans (Finset.card_le_card (violF3_subset_biUnion A P)) ?_
+  refine le_trans Finset.card_biUnion_le ?_
+  calc ∑ p ∈ f23Idx, (f23Bad3 A P p.1 p.2).card
+      ≤ ∑ _p ∈ f23Idx, (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+        refine Finset.sum_le_sum (fun p hp => ?_)
+        rw [f23Idx] at hp
+        obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hp
+        exact f23Bad3_card_le A P hdeg F hF p.1 p.2
+          (Finset.mem_filter.mp hp1).2 (Finset.mem_filter.mp hp2).2
+    _ = f23Idx.card * (A.card ^ 4 * (18 * A.card + A.card * F)) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ = 144 * (A.card ^ 4 * (18 * A.card + A.card * F)) := by rw [f23Idx_card]
+
+/-- **The `τ`-absorbed pair-fibre bound, packaged.** For every `ε > 0` there is `C1 > 0` such that for
+every `M ≥ 2` and every `A ⊆ [1,M]` there is an integer `F` with
+
+* `pairValueFibre A P t ≤ F` for every `t` with `f6Phi P t ≠ 0`,
+* `C1·M^ε ≤ F`,
+* `F ≤ C1·M^ε + 1`.
+
+This is the single copy of the divisor absorption that the rows `F2`, `F3`, `F5`, `F6`, `violCross`,
+`violF1` and `E2P` all need. `C1 = 4·Cτ·(f6PhiConst P)^(ε/3)`. -/
+theorem pairFibre_tau_bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    ∀ ε : ℝ, 0 < ε → ∃ C1 : ℝ, 0 < C1 ∧ ∀ (M : ℕ), 2 ≤ M → ∀ (A : Finset ℕ),
+      A ⊆ Finset.Icc 1 M → ∃ F : ℕ,
+        (∀ t : ℤ, f6Phi P t ≠ 0 → (pairValueFibre A P t).card ≤ F)
+          ∧ C1 * (M : ℝ) ^ ε ≤ (F : ℝ) ∧ (F : ℝ) ≤ C1 * (M : ℝ) ^ ε + 1 := by
+  intro ε hε
+  obtain ⟨Cτ, hCτpos, hCτ⟩ := tau_le_rpow (ε / 9) (by positivity)
+  have hKc1 := f6PhiConst_ge_one P hdeg
+  have hKc1R : (1 : ℝ) ≤ (f6PhiConst P : ℝ) := by exact_mod_cast hKc1
+  refine ⟨4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3), by positivity, ?_⟩
+  intro M hM A hA
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hMr : (0 : ℝ) ≤ (M : ℝ) := by positivity
+  set C1 : ℝ := 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) with hC1
+  have hFnn : (0 : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+    rw [hC1]
+    positivity
+  refine ⟨Nat.ceil (C1 * (M : ℝ) ^ ε), ?_, ?_, ?_⟩
+  · intro t ht
+    by_cases hemp : (pairValueFibre A P t).Nonempty
+    · have hphi' : |f6Phi P t| ≤ f6PhiConst P * (M : ℤ) ^ 3 :=
+        f6_pairPhi_abs_le A P hdeg hM1 hA hemp
+      have hcard := pairValueFibre_card_le_f6Phi A P hdeg t ht
+      have hpos : 1 ≤ (f6Phi P t).natAbs := by
+        have h0 : (f6Phi P t).natAbs ≠ 0 := fun h => ht (Int.natAbs_eq_zero.mp h)
+        omega
+      have htau := hCτ _ hpos
+      have hcast : (((f6Phi P t).natAbs : ℕ) : ℝ) = ((|f6Phi P t| : ℤ) : ℝ) := by
+        have h1 : (((f6Phi P t).natAbs : ℕ) : ℤ) = |f6Phi P t| := Int.natCast_natAbs _
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) = ((((f6Phi P t).natAbs : ℕ) : ℤ) : ℝ) := by
+              push_cast
+              norm_num
+          _ = ((|f6Phi P t| : ℤ) : ℝ) := by rw [h1]
+      have hbdd : ((|f6Phi P t| : ℤ) : ℝ) ≤ (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+        have h1 : ((|f6Phi P t| : ℤ) : ℝ)
+            ≤ (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ) := by exact_mod_cast hphi'
+        have h2 : (((f6PhiConst P * (M : ℤ) ^ 3 : ℤ)) : ℝ)
+            = (f6PhiConst P : ℝ) * (M : ℝ) ^ 3 := by
+          push_cast
+          ring
+        linarith [h1, h2]
+      have hstep : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := by
+        rw [hcast]
+        exact Real.rpow_le_rpow (by positivity) hbdd (by linarith)
+      have hmul : ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9)
+          = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) :=
+        Real.mul_rpow (by linarith) (by positivity)
+      have hmul2 : ((M : ℝ) ^ 3) ^ (ε / 9) = (M : ℝ) ^ (ε / 3) := by
+        rw [← Real.rpow_natCast (M : ℝ) 3, ← Real.rpow_mul hMr]
+        congr 1
+        ring
+      have hsub : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by
+        calc (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ ((f6PhiConst P : ℝ) * (M : ℝ) ^ 3) ^ (ε / 9) := hstep
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * ((M : ℝ) ^ 3) ^ (ε / 9) := hmul
+          _ = (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3) := by rw [hmul2]
+      have h2r : (f6PhiConst P : ℝ) ^ (ε / 9) ≤ (f6PhiConst P : ℝ) ^ (ε / 3) :=
+        Real.rpow_le_rpow_of_exponent_le hKc1R (by linarith)
+      have h3r : (M : ℝ) ^ (ε / 3) ≤ (M : ℝ) ^ ε :=
+        Real.rpow_le_rpow_of_exponent_le hMR (by linarith)
+      have hm3 : (0 : ℝ) ≤ (M : ℝ) ^ (ε / 3) := by positivity
+      have hprod2 : (f6PhiConst P : ℝ) ^ (ε / 9) * (M : ℝ) ^ (ε / 3)
+          ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε :=
+        mul_le_mul h2r h3r hm3 (Real.rpow_nonneg (by linarith) _)
+      have hfin : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) ≤ C1 * (M : ℝ) ^ ε := by
+        have h1 : 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) :=
+          mul_le_mul_of_nonneg_left htau (by norm_num)
+        have hsub2 : (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)
+            ≤ (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := le_trans hsub hprod2
+        have h2 : 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9))
+            ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsub2 hCτpos.le)
+            (by norm_num)
+        rw [hC1]
+        calc 4 * ((f6Phi P t).natAbs.divisors.card : ℝ)
+            ≤ 4 * (Cτ * (((f6Phi P t).natAbs : ℕ) : ℝ) ^ (ε / 9)) := h1
+          _ ≤ 4 * (Cτ * ((f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε)) := h2
+          _ = 4 * Cτ * (f6PhiConst P : ℝ) ^ (ε / 3) * (M : ℝ) ^ ε := by ring
+      have hcardR : ((pairValueFibre A P t).card : ℝ)
+          ≤ 4 * ((f6Phi P t).natAbs.divisors.card : ℝ) := by exact_mod_cast hcard
+      have hFge : C1 * (M : ℝ) ^ ε ≤ ((Nat.ceil (C1 * (M : ℝ) ^ ε) : ℕ) : ℝ) :=
+        Nat.le_ceil _
+      have : ((pairValueFibre A P t).card : ℝ) ≤ ((Nat.ceil (C1 * (M : ℝ) ^ ε) : ℕ) : ℝ) := by
+        linarith [hcardR, hfin, hFge]
+      exact_mod_cast this
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hemp]
+      exact Nat.zero_le _
+  · exact Nat.le_ceil _
+  · have h := Nat.ceil_lt_add_one hFnn
+    linarith
+
+/-- **The `F2` row on its own**: `144·(N³·3N² + N⁴(9N+NF)) = 1728N⁵ + 144N⁵F`, giving the constant
+`144·C1 + 1872`. -/
+theorem violF2_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF2 A P) := by
+  intro ε hε
+  obtain ⟨C1, hC1pos, hC1⟩ := pairFibre_tau_bound P hdeg ε hε
+  refine ⟨144 * C1 + 1872, by positivity, ?_⟩
+  intro M hM A hA
+  obtain ⟨F, hFb, hFge, hFR⟩ := hC1 M hM A hA
+  have hmain := violF2_card_le A P hdeg F hFb
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hmε : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+  have hmainR : ((CubicSupport.D8.violF2 A P).card : ℝ)
+      ≤ 144 * (12 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ)) := by
+    have h1 : ((CubicSupport.D8.violF2 A P).card : ℝ)
+        ≤ ((144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ) := by exact_mod_cast hmain
+    have h2 : ((144 * (A.card ^ 3 * (3 * A.card ^ 2)
+            + A.card ^ 4 * (9 * A.card + A.card * F)) : ℕ) : ℝ)
+        = 144 * (12 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ)) := by
+      push_cast
+      ring
+    linarith [h1, h2]
+  have hstep : 144 * (12 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ))
+      ≤ 144 * (12 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1)) := by
+    have hh : (A.card : ℝ) ^ 5 * (F : ℝ) ≤ (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+      mul_le_mul_of_nonneg_left hFR (by positivity)
+    linarith [hh]
+  have hfin : 144 * (12 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1))
+      ≤ (144 * C1 + 1872) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+    have h5 : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := by positivity
+    have key : (A.card : ℝ) ^ 5 ≤ (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      simpa using mul_le_mul_of_nonneg_right hmε h5
+    nlinarith [key]
+  linarith [hmainR, hstep, hfin]
+
+/-- **The `F3` row on its own**: `144·N⁴(18N + NF) = 2592N⁵ + 144N⁵F`, giving `144·C1 + 2736`. -/
+theorem violF3_N5Bound (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.N5Bound (fun A => CubicSupport.D8.violF3 A P) := by
+  intro ε hε
+  obtain ⟨C1, hC1pos, hC1⟩ := pairFibre_tau_bound P hdeg ε hε
+  refine ⟨144 * C1 + 2736, by positivity, ?_⟩
+  intro M hM A hA
+  obtain ⟨F, hFb, hFge, hFR⟩ := hC1 M hM A hA
+  have hmain := violF3_card_le A P hdeg F hFb
+  have hM1 : 1 ≤ M := by omega
+  have hMR : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
+  have hmε : (1 : ℝ) ≤ (M : ℝ) ^ ε := Real.one_le_rpow hMR hε.le
+  have hmainR : ((CubicSupport.D8.violF3 A P).card : ℝ)
+      ≤ 144 * (18 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ)) := by
+    have h1 : ((CubicSupport.D8.violF3 A P).card : ℝ)
+        ≤ ((144 * (A.card ^ 4 * (18 * A.card + A.card * F)) : ℕ) : ℝ) := by
+      exact_mod_cast hmain
+    have h2 : ((144 * (A.card ^ 4 * (18 * A.card + A.card * F)) : ℕ) : ℝ)
+        = 144 * (18 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ)) := by
+      push_cast
+      ring
+    linarith [h1, h2]
+  have hstep : 144 * (18 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (F : ℝ))
+      ≤ 144 * (18 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1)) := by
+    have hh : (A.card : ℝ) ^ 5 * (F : ℝ) ≤ (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1) :=
+      mul_le_mul_of_nonneg_left hFR (by positivity)
+    linarith [hh]
+  have hfin : 144 * (18 * (A.card : ℝ) ^ 5 + (A.card : ℝ) ^ 5 * (C1 * (M : ℝ) ^ ε + 1))
+      ≤ (144 * C1 + 2736) * (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+    have h5 : (0 : ℝ) ≤ (A.card : ℝ) ^ 5 := by positivity
+    have key : (A.card : ℝ) ^ 5 ≤ (M : ℝ) ^ ε * (A.card : ℝ) ^ 5 := by
+      simpa using mul_le_mul_of_nonneg_right hmε h5
+    nlinarith [key]
+  linarith [hmainR, hstep, hfin]
+
+/-- **The finer interface, unconditional**: one `N5Bound` per row of CMR §4, all seven
+machine-checked, and now with the split constants for `F2` and `F3`. -/
+theorem D8ViolationBoundFine_unconditional (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.D8ViolationBoundFine P :=
+  ⟨violCross_N5Bound_of_E2P P (E2P_le P hdeg),
+   violF1_N5Bound_of_E2P P hdeg (E2P_le P hdeg),
+   violF2_N5Bound P hdeg,
+   violF3_N5Bound P hdeg,
+   violF4_N5Bound P hdeg,
+   violF5_N5Bound P hdeg,
+   violF6_N5Bound P hdeg⟩
 
 end RectangleRigidity
 

@@ -393,3 +393,53 @@ nothing else, so that the gap is precisely the eighth-moment problem itself.
 (`Σx − x_i ≠ 2y_j + y_k`), whereas the CMR conditions of the same name are *cubic-value* ones
 (`P(x_i)+P(x_j) ≠ P(y_k)+P(y_l)`). The two families are incomparable, so CMR's `E₂²` argument
 and CMR §4 eq (4) cannot be transplanted; the frozen rows have their own `O(M^η N⁵)` routes.
+
+## 2026-12-06 — all six violation rows are unconditional theorems
+
+```lean
+theorem D8ViolationBound_unconditional (P : Polynomial ℤ) (hdeg : P.natDegree = 3) :
+    CubicSupport.D8.D8ViolationBound P
+```
+
+`D8ViolationBound` is the conjunction of six `N5Bound` statements. Each is a separate theorem
+(`violF4_N5Bound`, `violF5_N5Bound`, `violF6_N5Bound`, `violF23_N5Bound`, `violF2_N5Bound`,
+`violF3_N5Bound`, `violF1_N5Bound_of_E2P`, `violCross_N5Bound_of_E2P`), and each was checked with
+`#print axioms` to depend only on `propext`, `choice`, `Quot.sound`. A finer companion,
+`D8ViolationBoundFine_unconditional`, splits `F2` and `F3` into independent rows:
+
+| row | bound |
+|---|---|
+| `F2` | `#violF2 ≤ 144·(N³·3N² + N⁴(9N + NF))` ⟹ `144·C₁ + 1872` |
+| `F3` | `#violF3 ≤ 144·N⁴(18N + NF)` ⟹ `144·C₁ + 2736` |
+
+The two sum to `288·C₁ + 4320`, matching the previously combined `violF23` constant, but the
+split versions feed the finer interface. The shared divisor absorption lives in
+`pairFibre_tau_bound`.
+
+### The last analytic input, and how it was reached
+
+`violCross` was the only row needing a genuine analytic estimate. The chain now closed is
+
+```
+violCross ≤ 16·N·E3P          (structural identity)
+E3P ≤ N²·E2P                  ★ Cauchy–Schwarz, splitting r₃ by the last coordinate
+E2P ≪_ε M^ε N²                ★ fourth moment, proved unconditionally (E2P_le)
+⟹ violCross ≪_ε M^ε N⁵
+```
+
+The middle step is worth recording, because it changes the *kind* of input needed. Writing
+`r₃(t)` for the number of triples of `A` with `P`-values summing to `t` and `r₂` for pairs,
+splitting a triple by its last coordinate gives `r₃(t) = Σ_{c∈A} r₂(t − P(c))`; Cauchy–Schwarz
+over the `|A|` terms gives `r₃(t)² ≤ N · Σ_c r₂(t − P(c))²`, and summing over `t` gives
+`E3P ≤ N²·E2P`. This lowers the requirement from the *sixth* moment `E3P ≪ M^ε N³` (a `D6`-shaped
+statement) to the *fourth* moment `E2P ≪ M^ε N²`, which is the size range of Hua's lemma.
+
+### What is still missing
+
+**`D8` itself.** The six bounds give `E₄ ≤ |𝒱| + O(M^ε N⁵)`; with `𝒱 ⊆ E₄` this reads
+`E₄ − |𝒱| = O(M^ε N⁵)` — a structural statement that `𝒱` is almost all of `E₄`, not an upper
+bound for `|𝒱|`. So all six together yield exactly the equivalence
+`|𝒱| ≪ M^ε N⁵ ⟺ E₄ ≪ M^ε N⁵`, and the remaining input is the eighth moment `E₄ ≪ M^ε N⁵`,
+still open.
+
+The reduction side is now machine-checked end to end; the gap is exactly one open problem.
